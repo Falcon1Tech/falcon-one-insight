@@ -70,6 +70,7 @@ const seed = {
     { id:"deal-1", companyId:"cmp-1", name:"Managed IT Transformation", status:"Active negotiation", value:1200000, closeDate:"2027-01-30", owner:"Thando N.", nextStep:"Contract commercial review", outcome:"" },
     { id:"deal-2", companyId:"cmp-4", name:"Network Modernisation", status:"Proposal", value:520000, closeDate:"2027-03-10", owner:"Mia P.", nextStep:"Submit final proposal", outcome:"" }
   ],
+  alertStates: {},
   activities: [
     { id:"act-1", companyId:"cmp-1", type:"Prospect created", date:"2026-12-16 09:20", user:"Thando N.", detail:"Delta Manufacturing qualified" },
     { id:"act-2", companyId:"cmp-3", type:"Meeting", date:"2026-12-15 14:10", user:"Thando N.", detail:"Cybersecurity requirements review" },

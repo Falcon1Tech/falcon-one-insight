@@ -30,23 +30,58 @@ const money = n => `ZAR ${Number(n || 0).toLocaleString("en-ZA")}`;
 const companyName = (store,id) => store.companies.find(c=>c.id===id)?.name || "Unassigned";
 const contactName = (store,id) => store.contacts.find(c=>c.id===id)?.name || "Unassigned";
 const uid = prefix => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2,7)}`;
+const routeFor = label => {
+ const routes={
+  "Executive Overview":"/command-centre/executive-overview",
+  "Today's Action Plan":"/command-centre/todays-action-plan",
+  "Sales Performance":"/command-centre/sales-performance",
+  "AI Opportunity Alerts":"/command-centre/ai-opportunity-alerts",
+  "Recent Activity":"/command-centre/recent-activity"
+ };
+ return routes[label] || "/" ;
+};
+const labelFromPath = () => {
+ const paths={
+  "/command-centre/executive-overview":"Executive Overview",
+  "/command-centre/todays-action-plan":"Today's Action Plan",
+  "/command-centre/sales-performance":"Sales Performance",
+  "/command-centre/ai-opportunity-alerts":"AI Opportunity Alerts",
+  "/command-centre/recent-activity":"Recent Activity"
+ };
+ return paths[window.location.pathname] || "AI Prospect Discovery";
+};
+const recordActivity=(store,{type,detail,companyId,contactId,opportunityId,taskId,quotationId,user="Falcon One Demo User"})=>{
+ if(!store.activities) store.activities=[];
+ store.activities.unshift({id:uid("act"),type,detail,date:new Date().toISOString().slice(0,16).replace("T"," "),user,companyId,contactId,opportunityId,taskId,quotationId});
+ store.activities=store.activities.slice(0,200);
+};
 
 function App(){
   const [store,setStore]=useState(loadStore);
-  const [active,setActive]=useState("AI Prospect Discovery");
+  const [active,setActive]=useState(labelFromPath);
   const [drawer,setDrawer]=useState(false);
   const [collapsed,setCollapsed]=useState(false);
-  const [openParents,setOpenParents]=useState(["Discover","Convert & Grow"]);
+  const [openParents,setOpenParents]=useState(["Command Centre"]);
   const [toast,setToast]=useState("");
   const [profile,setProfile]=useState(false);
   const [selectedCompany,setSelectedCompany]=useState("cmp-1");
 
   useEffect(()=>localStorage.setItem("falcon-one-store",JSON.stringify(store)),[store]);
+  useEffect(()=>{
+    const onPop=()=>{const label=labelFromPath();setActive(label);const parent=NAV.find(n=>n.subs.includes(label));if(parent)setOpenParents(v=>v.includes(parent.label)?v:[...v,parent.label]);};
+    window.addEventListener("popstate",onPop);
+    return ()=>window.removeEventListener("popstate",onPop);
+  },[]);
   const notify=(text)=>{setToast(text);setTimeout(()=>setToast(""),2400)};
   const updateStore=(fn)=>setStore(prev=>fn(structuredClone(prev)));
   const selected=store.companies.find(c=>c.id===selectedCompany)||store.companies[0];
   const toggleParent=label=>setOpenParents(v=>v.includes(label)?v.filter(x=>x!==label):[...v,label]);
-  const navigate=(label)=>{setActive(label);setDrawer(false)};
+  const navigate=(label)=>{
+    setActive(label);setDrawer(false);
+    const route=routeFor(label);
+    if(route!=="/"){window.history.pushState({}, "", route)}
+    window.scrollTo(0,0);
+  };
 
   const parent=useMemo(()=>NAV.find(n=>n.subs.includes(active))?.label||"Discover",[active]);
 
@@ -77,7 +112,7 @@ function App(){
         {profile&&<div className="profile-menu"><b>Falcon One Technologies</b><span>Demonstration workspace</span><button onClick={()=>notify("Workspace settings opened")}>Workspace settings</button><button onClick={()=>notify("Signed in as Demo Administrator")}>Account profile</button></div>}
       </header>
       <div className="content">
-        <Workspace active={active} store={store} updateStore={updateStore} notify={notify} selectedCompany={selectedCompany} setSelectedCompany={setSelectedCompany} selected={selected}/>
+        <Workspace active={active} store={store} updateStore={updateStore} notify={notify} selectedCompany={selectedCompany} setSelectedCompany={setSelectedCompany} selected={selected} navigate={navigate}/>
       </div>
     </main>
     {drawer&&<button className="scrim" onClick={()=>setDrawer(false)} aria-label="Close navigation"/>}
@@ -106,7 +141,7 @@ function Outreach({store,updateStore,notify}){
  const [contactId,setContactId]=useState(store.contacts.find(c=>c.companyId===companyId)?.id||"");
  const [subject,setSubject]=useState("Technology Partnership Discussion");
  const [message,setMessage]=useState("Hello {{contact_name}},\n\nFalcon One Technologies would like to discuss how we can support {{company_name}} with managed IT, cloud and cybersecurity services.\n\nBest regards,\n{{sender_name}}");
- const saveDraft=()=>{updateStore(s=>{s.communications.push({id:uid("com"),companyId,contactId,type:"Draft",date:new Date().toISOString().slice(0,10),subject,outcome:"Draft saved",user:"Thando N.",campaign:"Direct outreach"});return s});notify("Outreach draft saved to communication history")};
+ const saveDraft=()=>{updateStore(s=>{s.communications.push({id:uid("com"),companyId,contactId,type:"Draft",date:new Date().toISOString().slice(0,10),subject,outcome:"Draft saved",user:"Thando N.",campaign:"Direct outreach"});recordActivity(s,{type:"Outreach draft",detail:`Outreach draft saved: ${subject}`,companyId,contactId,user:"Thando N."});return s});notify("Outreach draft saved to communication history")};
  const contacts=store.contacts.filter(c=>c.companyId===companyId);
  return <><PageHero title="Outreach Studio" subtitle="Create and personalise company and contact communications." icon={Send}/><section className="outreach-layout"><aside className="panel compose-settings"><h2>Outreach context</h2><label>Company<select value={companyId} onChange={e=>{setCompanyId(e.target.value);setContactId(store.contacts.find(c=>c.companyId===e.target.value)?.id||"")}}>{store.companies.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label>Contact<select value={contactId} onChange={e=>setContactId(e.target.value)}>{contacts.map(c=><option value={c.id} key={c.id}>{c.name} · {c.title}</option>)}</select></label><label>Campaign<select><option>Direct Business Client</option><option>Executive Outreach</option><option>Re-engagement</option></select></label><label>Tone<select><option>Professional & Consultative</option><option>Executive & Concise</option><option>Friendly</option></select></label><h3>Reusable variables</h3><div className="tag-row"><em>{"{{company_name}}"}</em><em>{"{{contact_name}}"}</em><em>{"{{sender_name}}"}</em></div></aside><div className="panel outreach-editor"><div className="panel-heading"><Mail/><div><h2>Email composition</h2><p>Email delivery is demonstration-only until a provider is connected.</p></div></div><label className="subject">Subject<input value={subject} onChange={e=>setSubject(e.target.value)}/></label><textarea className="message-editor" value={message} onChange={e=>setMessage(e.target.value)}/><div className="form-actions"><button className="secondary" onClick={()=>notify("Template added to the library")}><Copy size={15}/>Save as template</button><button className="primary" onClick={saveDraft}><Check size={15}/>Save draft</button></div></div></section></>
 }
@@ -118,16 +153,16 @@ function Campaigns({store,updateStore,notify}){
 
 function Followups({store,updateStore,notify}){
  const [modal,setModal]=useState(false);
- const complete=id=>updateStore(s=>{s.followups=s.followups.map(f=>f.id===id?{...f,status:"Completed"}:f);return s});
- const add=e=>{e.preventDefault();const f=new FormData(e.currentTarget);updateStore(s=>{s.followups.push({id:uid("fol"),companyId:f.get("company"),contactId:f.get("contact"),title:f.get("title"),due:f.get("due"),priority:f.get("priority"),assigned:f.get("assigned"),status:"Scheduled"});return s});setModal(false);notify("Follow-up scheduled");};
+ const complete=id=>updateStore(s=>{const follow=s.followups.find(f=>f.id===id);s.followups=s.followups.map(f=>f.id===id?{...f,status:"Completed"}:f);if(follow)recordActivity(s,{type:"Follow-up completed",detail:`Follow-up completed: ${follow.title}`,companyId:follow.companyId,contactId:follow.contactId,user:follow.assigned});return s});
+ const add=e=>{e.preventDefault();const f=new FormData(e.currentTarget);updateStore(s=>{const follow={id:uid("fol"),companyId:f.get("company"),contactId:f.get("contact"),title:f.get("title"),due:f.get("due"),priority:f.get("priority"),assigned:f.get("assigned"),status:"Scheduled"};s.followups.push(follow);recordActivity(s,{type:"Follow-up scheduled",detail:`Follow-up scheduled: ${follow.title}`,companyId:follow.companyId,contactId:follow.contactId,user:follow.assigned});return s});setModal(false);notify("Follow-up scheduled");};
  return <><PageHero title="Follow-ups" subtitle="Scheduled, overdue and completed follow-up actions." icon={Clock3} label="Create Follow-up" action={<Plus size={16}/>} onAction={()=>setModal(true)}/><KPIs items={[{icon:Clock3,value:store.followups.length,label:"Scheduled",color:"blue"},{icon:Clock3,value:store.followups.filter(f=>f.status==="Overdue").length,label:"Overdue",color:"red"},{icon:Check,value:store.followups.filter(f=>f.status==="Completed").length,label:"Completed",color:"gold"}]}/><section className="panel data-panel"><Table columns={["Follow-up","Company","Contact","Due","Priority","Assigned","Status","Action"]} rows={store.followups.map(f=>[f.title,companyName(store,f.companyId),contactName(store,f.contactId),f.due,f.priority,f.assigned,<span className={`status-pill ${f.status==="Overdue"?"danger":""}`}>{f.status}</span>,<button className="table-action" onClick={()=>complete(f.id)}>Complete</button>])}/></section>{modal&&<Modal title="Create follow-up" onClose={()=>setModal(false)}><form className="modal-form" onSubmit={add}><label>Follow-up<input name="title" required/></label><label>Company<select name="company">{store.companies.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label>Contact<select name="contact"><option value="">Unassigned</option>{store.contacts.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label>Due date<input name="due" type="date" defaultValue="2026-12-24"/></label><label>Priority<select name="priority"><option>High</option><option>Medium</option><option>Low</option></select></label><label>Assigned<select name="assigned"><option>Thando N.</option><option>Mia P.</option><option>Liam H.</option></select></label><button className="primary" type="submit">Schedule follow-up</button></form></Modal>}</>
 }
 
 function Tasks({store,updateStore,notify}){
  const [modal,setModal]=useState(false);
  const [view,setView]=useState("List");
- const toggle=id=>updateStore(s=>{s.tasks=s.tasks.map(t=>t.id===id?{...t,done:!t.done}:t);return s});
- const add=e=>{e.preventDefault();const f=new FormData(e.currentTarget);updateStore(s=>{s.tasks.push({id:uid("task"),title:f.get("title"),companyId:f.get("company"),contactId:f.get("contact"),due:f.get("due"),priority:f.get("priority"),assigned:f.get("assigned"),category:f.get("category"),done:false});return s});setModal(false);notify("Task created");};
+ const toggle=id=>updateStore(s=>{const task=s.tasks.find(t=>t.id===id);s.tasks=s.tasks.map(t=>t.id===id?{...t,done:!t.done}:t);if(task)recordActivity(s,{type:task.done?"Task reopened":"Task completed",detail:`${task.done?"Task reopened":"Task completed"}: ${task.title}`,companyId:task.companyId,contactId:task.contactId,taskId:task.id,user:task.assigned});return s});
+ const add=e=>{e.preventDefault();const f=new FormData(e.currentTarget);updateStore(s=>{const task={id:uid("task"),title:f.get("title"),companyId:f.get("company"),contactId:f.get("contact"),due:f.get("due"),priority:f.get("priority"),assigned:f.get("assigned"),category:f.get("category"),done:false};s.tasks.push(task);recordActivity(s,{type:"Task created",detail:`Task created: ${task.title}`,companyId:task.companyId,contactId:task.contactId,taskId:task.id,user:task.assigned});return s});setModal(false);notify("Task created");};
  return <><PageHero title="Tasks & Activities" subtitle="Create, assign and complete commercial tasks." icon={CalendarDays} label="Add Task" action={<Plus size={16}/>} onAction={()=>setModal(true)}/><div className="view-switch"><button className={view==="List"?"active":""} onClick={()=>setView("List")}>List view</button><button className={view==="Calendar"?"active":""} onClick={()=>setView("Calendar")}>Calendar view</button></div>{view==="List"?<section className="panel data-panel"><Table columns={["Task","Company","Contact","Due","Priority","Assigned","Category","Status"]} rows={store.tasks.map(t=>[t.title,companyName(store,t.companyId),contactName(store,t.contactId),t.due,t.priority,t.assigned,t.category,<button className={`table-action ${t.done?"done":""}`} onClick={()=>toggle(t.id)}>{t.done?"Completed":"Complete"}</button>])}/></section>:<section className="calendar-panel panel"><div className="calendar-header">{["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=><b key={d}>{d}</b>)}</div><div className="calendar-grid">{Array.from({length:35},(_,i)=><div key={i}><span>{i<31?i+1:""}</span>{store.tasks.filter(t=>Number(t.due?.slice(-2))===i+1).map(t=><em key={t.id}>{t.title}</em>)}</div>)}</div></section>}{modal&&<Modal title="Create task" onClose={()=>setModal(false)}><form className="modal-form" onSubmit={add}><label>Task name<input name="title" required/></label><label>Company<select name="company"><option value="">Unassigned</option>{store.companies.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label>Contact<select name="contact"><option value="">Unassigned</option>{store.contacts.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label>Due date<input name="due" type="date" defaultValue="2026-12-24"/></label><label>Priority<select name="priority"><option>High</option><option>Medium</option><option>Low</option></select></label><label>Assigned<select name="assigned"><option>Thando N.</option><option>Mia P.</option><option>Liam H.</option></select></label><label>Category<select name="category"><option>Follow-up</option><option>Meeting</option><option>Outreach</option><option>Proposal</option></select></label><button className="primary" type="submit">Create task</button></form></Modal>}</>
 }
 function CommunicationHistory({store}){
@@ -148,7 +183,7 @@ function Pipeline({store,updateStore,notify}){
 }
 function Opportunities({store,updateStore,notify}){
  const [modal,setModal]=useState(false);
- const add=e=>{e.preventDefault();const f=new FormData(e.currentTarget);updateStore(s=>{s.opportunities.push({id:uid("opp"),companyId:f.get("company"),name:f.get("name"),stage:f.get("stage"),value:Number(f.get("value")),probability:Number(f.get("probability")),closeDate:f.get("close"),owner:f.get("owner"),services:f.get("services"),nextAction:f.get("next")});return s});setModal(false);notify("Opportunity created");};
+ const add=e=>{e.preventDefault();const f=new FormData(e.currentTarget);updateStore(s=>{const opp={id:uid("opp"),companyId:f.get("company"),name:f.get("name"),stage:f.get("stage"),value:Number(f.get("value")),probability:Number(f.get("probability")),closeDate:f.get("close"),owner:f.get("owner"),services:f.get("services"),nextAction:f.get("next")};s.opportunities.push(opp);recordActivity(s,{type:"Opportunity created",detail:`Opportunity created: ${opp.name}`,companyId:opp.companyId,opportunityId:opp.id,user:opp.owner});return s});setModal(false);notify("Opportunity created");};
  return <><PageHero title="Opportunities" subtitle="Create and manage qualified commercial opportunities." icon={Target} label="Create Opportunity" action={<Plus size={16}/>} onAction={()=>setModal(true)}/><section className="panel data-panel"><Table columns={["Opportunity","Company","Stage","Value","Probability","Close date","Owner","Next action"]} rows={store.opportunities.map(o=>[o.name,companyName(store,o.companyId),o.stage,money(o.value),`${o.probability}%`,o.closeDate,o.owner,o.nextAction])}/></section>{modal&&<Modal title="Create opportunity" onClose={()=>setModal(false)}><form className="modal-form" onSubmit={add}><label>Opportunity name<input name="name" required/></label><label>Company<select name="company">{store.companies.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label>Stage<select name="stage"><option>New Lead</option><option>Qualified</option><option>Engaged</option><option>Discovery</option><option>Proposal</option><option>Negotiation</option></select></label><label>Estimated value<input name="value" type="number" required/></label><label>Probability<input name="probability" type="number" min="0" max="100" defaultValue="50"/></label><label>Expected close<input name="close" type="date" defaultValue="2027-03-31"/></label><label>Owner<select name="owner"><option>Thando N.</option><option>Mia P.</option><option>Liam H.</option></select></label><label>Services required<input name="services"/></label><label>Next action<input name="next"/></label><button className="primary" type="submit">Create opportunity</button></form></Modal>}</>
 }
 
@@ -161,7 +196,7 @@ function Quotations({store,updateStore,notify}){
  const total=subtotal+vat;
  const create=e=>{
   e.preventDefault();const f=new FormData(e.currentTarget);
-  updateStore(s=>{s.quotations.push({id:uid("quo"),number:`F1-Q-${new Date().getFullYear()}-${String(s.quotations.length+1).padStart(3,"0")}`,companyId:f.get("company"),contactId:f.get("contact"),status:"Draft",date:new Date().toISOString().slice(0,10),validUntil:f.get("valid"),subtotal,vat,total,vatRate:s.settings.vatRate,terms:f.get("terms"),items});return s});
+  updateStore(s=>{const quotation={id:uid("quo"),number:`F1-Q-${new Date().getFullYear()}-${String(s.quotations.length+1).padStart(3,"0")}`,companyId:f.get("company"),contactId:f.get("contact"),status:"Draft",date:new Date().toISOString().slice(0,10),validUntil:f.get("valid"),subtotal,vat,total,vatRate:s.settings.vatRate,terms:f.get("terms"),items};s.quotations.push(quotation);recordActivity(s,{type:"Quotation created",detail:`Quotation created: ${quotation.number}`,companyId:quotation.companyId,contactId:quotation.contactId,quotationId:quotation.id,user:"Falcon One Demo User"});return s});
   setModal(false);notify("Quotation draft created");
  };
  const lifecycle=(id,status)=>updateStore(s=>{s.quotations=s.quotations.map(q=>q.id===id?{...q,status}:q);return s});
@@ -181,7 +216,9 @@ function Quotations({store,updateStore,notify}){
  return <><PageHero title="Quotations Engine" subtitle="Create, price, download and manage commercial quotations." icon={FileText} label="Create Quotation" action={<Plus size={16}/>} onAction={()=>setModal(true)}/><div className="view-switch"><button className={tab==="Quotations"?"active":""} onClick={()=>setTab("Quotations")}>Quotations</button><button className={tab==="Templates"?"active":""} onClick={()=>setTab("Templates")}>Quotation Templates</button></div>{tab==="Quotations"?<>
  <KPIs items={statuses.map((x,i)=>({icon:i===6?Coins:FileText,value:x[1],label:x[0],color:i===3?"gold":i===4?"red":"blue"}))}/>
  <section className="panel data-panel"><Table columns={["Quotation","Customer","Date","Valid until","Status","Value","Actions"]} rows={store.quotations.map(q=>[q.number,companyName(store,q.companyId),q.date,q.validUntil,<span className={`status-pill ${q.status==="Accepted"?"accepted":q.status==="Rejected"?"danger":""}`}>{q.status}</span>,money(q.total),<div className="row-actions"><button title="Preview" onClick={()=>notify(`${q.number} preview opened`)}><FileText size={14}/></button><button title="Download PDF" onClick={()=>pdf(q)}><Download size={14}/></button><button title="Duplicate" onClick={()=>{duplicate(q);notify("Quotation duplicated")}}><Copy size={14}/></button><button title="Submit" onClick={()=>lifecycle(q.id,"Submitted")}><Send size={14}/></button></div>])}/></section></>:<QuotationTemplates store={store} updateStore={updateStore} notify={notify}/>}
- {modal&&<Modal title="Create quotation" onClose={()=>setModal(false)}><form className="quotation-form" onSubmit={create}><div className="form-grid"><label>Company<select name="company">{store.companies.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label>Contact<select name="contact">{store.contacts.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label>Valid until<input name="valid" type="date" defaultValue="2027-01-31"/></label><label>Payment terms<input name="terms" defaultValue="30 days from invoice date"/></label></div><h3>Line items</h3><div className="line-items">{items.map((i,index)=><div className="line-item" key={index}><select value={i.description} onChange={e=>{const p=store.products.find(p=>p.name===e.target.value);setItems(v=>v.map((x,j)=>j===index?{...x,description:p.name,unitPrice:p.unitPrice}:x))}}>{store.products.map(p=><option key={p.id}>{p.name}</option>)}</select><input type="number" min="1" value={i.quantity} onChange={e=>setItems(v=>v.map((x,j)=>j===index?{...x,quantity:Number(e.target.value)}:x))} aria-label="Quantity"/><input type="number" min="0" value={i.unitPrice} onChange={e=>setItems(v=>v.map((x,j)=>j===index?{...x,unitPrice:Number(e.target.value)}:x))} aria-label="Unit price"/><input type="number" min="0" max="100" value={i.discount} onChange={e=>setItems(v=>v.map((x,j)=>j===index?{...x,discount:Number(e.target.value)}:x))} aria-label="Discount"/><button type="button" onClick={()=>setItems(v=>v.filter((_,j)=>j!==index))}><Trash2 size={14}/></button></div>)}</div><button type="button" className="secondary" onClick={()=>setItems(v=>[...v,{description:"Custom line item",quantity:1,unitPrice:0,discount:0}])}><Plus size={14}/>Add line item</button><div className="quotation-totals"><span>Subtotal <b>{money(subtotal)}</b></span><span>VAT ({store.settings.vatRate}%) <b>{money(vat)}</b></span><strong>Final total <b>{money(total)}</b></strong></div><div className="form-actions"><button type="button" className="secondary" onClick={()=>setModal(false)}>Cancel</button><button type="submit" className="primary">Save draft</button></div></form></Modal>}</>
+ {modal&&<Modal title="Create quotation" onClose={()=>setModal(false)}><form className="quotation-form" onSubmit={create}><div className="form-grid"><label>Company<select name="company">{store.companies.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label>Contact<select name="contact">{store.contacts.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label>Valid until<input name="valid" type="date" defaultValue="2027-01-31"/></label><label>Payment terms<input name="terms" defaultValue="30 days from invoice date"/></label></div><h3>Line items</h3><div className="line-items">{items.map((i,index)=><div className="line-item" key={index}><select value={i.description} onChange={e=>{const p=store.products.find(p=>p.name===e.target.value);setItems(v=>v.map((x,j)=>j===index?{...x,description:p.name,unitPrice:p.unitPrice}:x))}}>{store.products.map(p=><option key={p.id}>{p.name}</option>)}</select><input type="number" min="1" value={i.quantity} onChange={e=>setItems(v=>v.map((x,j)=>j===index?{...x,quantity:Number(e.target.value)}:x))} aria-label="Quantity"/><input type="number" min="0" value={i.unitPrice} onChange={e=>setItems(v=>v.map((x,j)=>j===index?{...x,unitPrice:Number(e.target.value)}:x))} aria-label="Unit price"/><input type="number" min="0" max="100" value={i.discount} onChange={e=>setItems(v=>v.map((x,j)=>j===index?{...x,discount:Number(e.target.value)}:x))} aria-label="Discount"/><button type="button" onClick={()=>setItems(v=>v.filter((_,j)=>j!==index))}><Trash2 size={14}/></button></div>)}</div><button type="button" className="secondary" onClick={()=>setItems(v=>[...v,{description:"Custom line item",quantity:1,unitPrice:0,discount:0}])}><Plus size={14}/>Add line item</button><div className="quotation-totals"><span>Subtotal <b>{money(subtotal)}</b></span><span>VAT ({store.settings.vatRate}%) <b>{money(vat)}</b></span><strong>Final total <b>{money(total)}</b></strong></div><div className="form-actions"><button type="button" className="secondary" onClick={()=>setModal(false)}>Cancel</button><button type="submit" className="primary">Save draft</button></div></form></Modal>}
+</>
+}
 function ProspectImport({store,updateStore,notify}){
  const [step,setStep]=useState(1);
  const [rows,setRows]=useState([]);
@@ -228,7 +265,7 @@ function CRM({store,updateStore,notify}){
  const [modal,setModal]=useState(false);
  const addProspect=e=>{
   e.preventDefault();const f=new FormData(e.currentTarget);const companyId=f.get("company");
-  updateStore(s=>{s.prospects.push({id:uid("pro"),companyId,status:f.get("status"),priority:f.get("priority"),source:f.get("source"),assigned:f.get("assigned"),fit:Number(f.get("fit")),nextAction:"Initial review",nextDate:"2026-12-24"});return s});
+  updateStore(s=>{const prospect={id:uid("pro"),companyId,status:f.get("status"),priority:f.get("priority"),source:f.get("source"),assigned:f.get("assigned"),fit:Number(f.get("fit")),nextAction:"Initial review",nextDate:"2026-12-24"};s.prospects.push(prospect);recordActivity(s,{type:"Prospect discovered",detail:`Prospect added: ${companyName(s,companyId)}`,companyId,user:prospect.assigned});return s});
   setModal(false);notify("Prospect record created");
  };
  return <><PageHero title="Prospects & CRM" subtitle="Qualification, status and conversion of sales prospects." icon={Users} label="Add Prospect" action={<UserPlus size={16}/>} onAction={()=>setModal(true)}/><KPIs items={[{icon:Users,value:store.prospects.length,label:"Prospects",color:"blue"},{icon:Target,value:store.prospects.filter(p=>p.status==="Qualified").length,label:"Qualified",color:"red"},{icon:Handshake,value:store.prospects.filter(p=>p.status==="Engaged").length,label:"Engaged",color:"gold"}]}/>
@@ -239,7 +276,7 @@ function Companies({store,updateStore,notify}){
  const [query,setQuery]=useState("");
  const [modal,setModal]=useState(false);
  const rows=store.companies.filter(c=>`${c.name} ${c.industry} ${c.location}`.toLowerCase().includes(query.toLowerCase()));
- const addCompany=e=>{e.preventDefault();const f=new FormData(e.currentTarget);updateStore(s=>{s.companies.push({id:uid("cmp"),initials:f.get("name").split(/\s+/).map(x=>x[0]).join("").slice(0,2).toUpperCase(),name:f.get("name"),industry:f.get("industry"),country:f.get("country"),location:f.get("location"),website:f.get("website"),size:f.get("size"),status:"New",relationship:"Prospect",value:Number(f.get("value")),notes:f.get("notes"),challenges:["Needs assessment"],services:["Managed IT"]});return s});setModal(false);notify("Company created");};
+ const addCompany=e=>{e.preventDefault();const f=new FormData(e.currentTarget);updateStore(s=>{const company={id:uid("cmp"),initials:f.get("name").split(/\s+/).map(x=>x[0]).join("").slice(0,2).toUpperCase(),name:f.get("name"),industry:f.get("industry"),country:f.get("country"),location:f.get("location"),website:f.get("website"),size:f.get("size"),status:"New",relationship:"Prospect",value:Number(f.get("value")),notes:f.get("notes"),challenges:["Needs assessment"],services:["Managed IT"]};s.companies.push(company);recordActivity(s,{type:"Company added",detail:`Company added: ${company.name}`,companyId:company.id,user:"Falcon One Demo User"});return s});setModal(false);notify("Company created");};
  return <><PageHero title="All Companies" subtitle="Searchable company directory and relationship records." icon={Building2} label="Add Company" action={<Plus size={16}/>} onAction={()=>setModal(true)}/><section className="panel data-panel"><div className="toolbar"><div className="toolbar-search"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search companies"/></div><button><Filter size={15}/>Filters</button></div><Table columns={["Company","Industry","Location","Contacts","Relationship","Value","Representative"]} rows={rows.map(c=>[<div className="company-cell"><b>{c.initials}</b><strong>{c.name}</strong></div>,c.industry,c.location,store.contacts.filter(x=>x.companyId===c.id).length,c.relationship,money(c.value),store.prospects.find(p=>p.companyId===c.id)?.assigned||"Unassigned"])}/></section>{modal&&<Modal title="Create company" onClose={()=>setModal(false)}><form className="modal-form" onSubmit={addCompany}><label>Company name<input name="name" required/></label><label>Industry<input name="industry" required/></label><label>Country<input name="country" required/></label><label>Location<input name="location" required/></label><label>Website<input name="website"/></label><label>Company size<select name="size"><option>51-100</option><option>101-250</option><option>251-500</option><option>501-1000</option></select></label><label>Opportunity value<input name="value" type="number" defaultValue="0"/></label><label>Notes<textarea name="notes"/></label><button className="primary" type="submit">Create company</button></form></Modal>}</>
 }
 
@@ -255,14 +292,14 @@ function Table({columns,rows,actions}){
  return <div className="table-wrap"><table><thead><tr>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table>{!rows.length&&<div className="empty">No records found.</div>}</div>
 }
 
-function Workspace({active,store,updateStore,notify,selectedCompany,setSelectedCompany,selected}){
+function Workspace({active,store,updateStore,notify,selectedCompany,setSelectedCompany,selected,navigate}){
  switch(active){
   case "AI Prospect Discovery": return <Discovery {...{store,updateStore,notify,selectedCompany,setSelectedCompany,selected}} />;
-  case "Executive Overview": return <Executive store={store}/>;
+  case "Executive Overview": return <Executive store={store} navigate={navigate} setSelectedCompany={setSelectedCompany}/>;
   case "Today's Action Plan": return <Today store={store} updateStore={updateStore} notify={notify}/>;
   case "Sales Performance": return <SalesPerformance store={store}/>;
-  case "AI Opportunity Alerts": return <OpportunityAlerts store={store} notify={notify}/>;
-  case "Recent Activity": return <ActivityView store={store}/>;
+  case "AI Opportunity Alerts": return <OpportunityAlerts store={store} updateStore={updateStore} notify={notify} navigate={navigate} setSelectedCompany={setSelectedCompany}/>;
+  case "Recent Activity": return <ActivityView store={store} navigate={navigate} setSelectedCompany={setSelectedCompany}/>;
   case "Company Intelligence": return <CompanyIntelligence store={store} selected={selected} setSelectedCompany={setSelectedCompany}/>;
   case "Industry Intelligence": return <Industry store={store}/>;
   case "Market Discovery": return <Market store={store}/>;
@@ -339,130 +376,232 @@ function Discovery({store,updateStore,notify,selectedCompany,setSelectedCompany,
     <div className="summary-grid"><div className="summary-card"><h3>Company Summary</h3><p>{company.notes}</p></div><div className="summary-card value-card"><h3>Opportunity Value</h3><strong><TrendingUp size={17}/>{money(company.value)}</strong></div><div className="summary-card probability"><h3>Probability</h3><div className="donut" style={{"--pct":"68%"}}><b>68%</b></div></div></div>
     <div className="needs-grid"><div><h3>Key Needs</h3>{company.challenges.map(n=><p className="need" key={n}><Check size={15}/>{n}</p>)}</div><div><h3>Recommended Services</h3>{company.services.map(n=><div className="service" key={n}><Sparkles size={14}/>{n}</div>)}</div></div>
     <div className="decision-makers"><div className="section-title"><h3>Decision-Makers</h3></div>{cprospects.map(p=><div className="person" key={p.id}><div className="avatar small">{p.initials}</div><div className="person-name"><b>{p.name}</b><span>{p.title}</span></div><button onClick={()=>notify(`Email prepared for ${p.name}`)}><Mail size={15}/></button><em>{p.authority}</em></div>)}</div>
-import React, { useMemo, useState, useEffect } from 'react';
-import { createRoot } from 'react-dom/client';
-import { Search, Menu, Bell, ChevronDown, ChevronRight, Home, Compass, Building2, Users, Send, BarChart3, Layers, PieChart, Settings, BrainCircuit, SlidersHorizontal, Star, Target, Handshake, Trophy, Coins, TrendingUp, CalendarDays, Clock3, Mail, Phone, NotebookPen, Check, Plus, X, Filter, Globe2, Sparkles, FileText, Laptop, Cloud, ShieldCheck, Network, Bot, MoreVertical, ArrowLeft, CheckCircle2, Circle, MessageSquare, History, BriefcaseBusiness } from 'lucide-react';
-import eagle from './assets/falcon-eagle.jpg';
-import './styles.css';
-
-const seedProspects = [
- {id:1, initials:'DM', name:'Delta Manufacturing (Pty) Ltd', sector:'Manufacturing', place:'Johannesburg, SA', score:96, tags:['Managed IT','M365','Cybersecurity'], priority:true, status:'Qualified', summary:'Mid-sized manufacturing company with multiple sites. Opportunity for managed IT, cybersecurity and Microsoft 365 optimisation.', value:'ZAR 1.2M', probability:75, people:[['TM','Tendai Mokoena','Chief Operations Officer (COO)','Primary Contact'],['SM','Sarah Mnangagwa','IT Manager','Technical'],['PK','Peter Kwaramba','Head of Finance','Budget / Approval'],['RN','Rudo Ndlovu','Procurement Manager','Procurement']], needs:['Modernise IT infrastructure and improve reliability','Microsoft 365 optimisation (Exchange, SharePoint, Teams)','Strengthen cybersecurity and endpoint protection','Explore process automation for operations']},
- {id:2, initials:'NH', name:'Nyati Holdings', sector:'Conglomerate', place:'Harare, ZW', score:92, tags:['Infrastructure','M365'], priority:true, status:'New', summary:'Diversified Zimbabwean group with opportunities across infrastructure, cloud services and Microsoft 365.', value:'ZAR 860K', probability:68, people:[['TN','Tariro Ncube','Group Operations Director','Primary Contact'],['PM','Peter Moyo','IT Lead','Technical']] ,needs:['Infrastructure refresh across business units','Cloud collaboration and identity management','Centralised support and security']},
- {id:3, initials:'CH', name:'Capital Health Group', sector:'Healthcare', place:'Pretoria, SA', score:89, tags:['Cybersecurity','Managed IT'], priority:true, status:'New', summary:'Growing healthcare provider seeking secure, reliable technology services across its practices.', value:'ZAR 740K', probability:62, people:[['LM','Lerato Maseko','Chief Information Officer','Primary Contact'],['JM','James Molefe','Finance Director','Budget / Approval']], needs:['Endpoint security and compliance','Reliable managed IT support','Secure cloud collaboration']},
- {id:4, initials:'FD', name:'Foodserv Distribution', sector:'Wholesale & Distribution', place:'Durban, SA', score:86, tags:['Managed IT','Automation'], priority:false, status:'Engaged', summary:'Regional distribution business with operational automation and managed support potential.', value:'ZAR 520K', probability:55, people:[['SN','Sizwe Nkosi','Operations Manager','Primary Contact']], needs:['Improve branch connectivity','Automate repetitive workflows','Strengthen endpoint management']},
- {id:5, initials:'GT', name:'GlobalTech MSP', sector:'IT Services', place:'London, UK', score:84, tags:['MSP Partner'], priority:false, status:'New', summary:'Potential channel partner for managed services and cross-border technology delivery.', value:'ZAR 430K', probability:48, people:[['AW','Alex Wright','Managing Director','Primary Contact']], needs:['Explore MSP partnership','Service delivery alignment','Joint go-to-market opportunities']}
-];
-const initialTasks=[{id:1,text:'Follow up with Tendai Mokoena (COO)',date:'Due Today',done:false},{id:2,text:'Schedule discovery meeting (IT & Operations)',date:'18 Dec 2026',done:false},{id:3,text:'Send solution overview and service proposal',date:'20 Dec 2026',done:false},{id:4,text:'Confirm decision timeline and next steps',date:'23 Dec 2026',done:false}];
-const nav=[
- ['Command Centre',Home,['Executive Overview',"Today's Action Plan",'Sales Performance','AI Opportunity Alerts','Recent Activity']],
- ['Discover',Compass,['AI Prospect Discovery','Company Intelligence','Industry Intelligence','Market Discovery','Saved Prospects']],
- ['Relationships',Users,['Prospects & CRM','All Companies','Contacts & Decision-Makers','Referrals','Relationship History','Interaction Timeline']],
- ['Engage',Send,['Outreach Studio','Email Campaigns','Follow-ups','Tasks & Activities','Communication History','Templates Library']],
- ['Convert & Grow',BarChart3,['Sales Pipeline','Opportunities','Quotations Engine','Proposals','Deals & Negotiations','Won & Lost Business']],
- ['Operations',Layers,['Team Workspace','Sales Activities','Work Allocation','Business Targets','Workflow Management']],
- ['Intelligence',PieChart,['Sales Intelligence','Pipeline Analytics','Prospect Analytics','Campaign Analytics','Market Insights','AI Insights & Recommendations','Performance Reports']],
- ['Administration',Settings,['User Management','Roles & Permissions','Company Profile','Service Catalogue','Industry Configuration','Country & Market Settings','Notification Settings','Application Preferences','Audit Logs']]
-];
-const STORE='falcon-insight-demo-v2';
-const slug=s=>s.toLowerCase().replace(/&/g,'and').replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'');
-const pathFor=(g,i)=>'/'+slug(g)+'/'+slug(i);
-const readDemo=()=>{try{return JSON.parse(localStorage.getItem(STORE)||'null')}catch{return null}};
-function App(){
- const persisted=readDemo();
- const [prospects,setProspects]=useState(persisted?.prospects||seedProspects),[selected,setSelected]=useState(persisted?.selected||1),[query,setQuery]=useState(''),[filter,setFilter]=useState('All'),[activeTab,setActiveTab]=useState('Overview'),[engageTab,setEngageTab]=useState('Outreach'),[tasks,setTasks]=useState(persisted?.tasks||initialTasks),[expanded,setExpanded]=useState('Discover'),[route,setRoute]=useState(location.pathname),[notes,setNotes]=useState(persisted?.notes||{}),[itData,setItData]=useState(persisted?.itData||{}),[outreachLog,setOutreachLog]=useState(persisted?.outreachLog||[]),[menu,setMenu]=useState(false),[drawer,setDrawer]=useState(false),[collapsed,setCollapsed]=useState(false),[modal,setModal]=useState(''),[toast,setToast]=useState(''),[subject,setSubject]=useState('Technology Partnership Discussion – Delta Manufacturing'),[message,setMessage]=useState('Hi Tendai,\n\nFollowing our recent research on Delta Manufacturing, we believe Falcon One Technologies can support your business with a more reliable, secure and efficient technology environment, including managed IT services, Microsoft 365 optimisation and cybersecurity.\n\nWould you be available for a short discussion next week to explore how we can add value to your operations?'),[campaign,setCampaign]=useState('Direct Business Client'),[tone,setTone]=useState('Professional & Consultative'),[saved,setSaved]=useState(false);
- const company=prospects.find(p=>p.id===selected)||prospects[0];
- const primary=company.people[0];
- const page=nav.flatMap(([group,Icon,items])=>items.map(item=>({group,item,path:pathFor(group,item)}))).find(x=>x.path===route)||{group:'Discover',item:'AI Prospect Discovery'};
- useEffect(()=>{localStorage.setItem(STORE,JSON.stringify({prospects,selected,tasks,notes,itData,outreachLog}))},[prospects,selected,tasks,notes,itData,outreachLog]);
- useEffect(()=>{const pop=()=>setRoute(location.pathname);window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)},[]);
- useEffect(()=>{setSubject('Technology Partnership Discussion – '+company.name);setMessage('Hi '+(primary?.[1]?.split(' ')[0]||'there')+',\\n\\nFollowing our recent research on '+company.name+', we believe Falcon One Technologies can support your business with '+company.tags.join(', ')+'.\\n\\nWould you be available for a short discussion to explore how we can add value to your operations?')},[selected]);
- const go=path=>{history.pushState({},'',path);setRoute(path);setDrawer(false);window.scrollTo(0,0)};
- const filtered=useMemo(()=>prospects.filter(p=>(p.name+' '+p.sector+' '+p.place+' '+p.tags.join(' ')).toLowerCase().includes(query.toLowerCase())&&(filter==='All'||(filter==='High Priority'&&p.priority)||(filter==='New'&&p.status==='New'))),[prospects,query,filter]);
- const notify=(s)=>{setToast(s);setTimeout(()=>setToast(''),2300)};
- const addTask=()=>{const text=window.prompt('Enter the follow-up task');if(text?.trim()){setTasks([...tasks,{id:Date.now(),text:text.trim(),date:'Set date',done:false}]);setModal('');notify('Task added to your follow-up list');}};
- const toggleTask=id=>setTasks(tasks.map(t=>t.id===id?{...t,done:!t.done}:t));
- const changeNav=name=>{setExpanded(expanded===name?'':name);setDrawer(false)};
- return <div className="app-shell">
-  <aside className={`sidebar ${collapsed?'collapsed':''} ${drawer?'drawer-open':''}`}>
-   <div className="brand"><img src={eagle}/><div className="brand-name">FALCON <b>ONE</b><span>INSIGHT</span></div><p>Business Development &<br/>Growth Intelligence</p></div>
-   <nav>{nav.map(([name,Icon,items])=><React.Fragment key={name}><button className={`nav-item ${page.group===name?'selected':''}`} onClick={()=>changeNav(name)}><Icon size={21}/><span>{name}</span><ChevronRight className="nav-chevron" size={16}/></button>{expanded===name&&<div className="nav-submenu">{items.map(item=><button key={item} className={`nav-item sub ${page.item===item?'selected-sub':''}`} onClick={()=>go(pathFor(name,item))}><span>{item}</span></button>)}</div>}</React.Fragment>)}</nav>
-   <div className="sidebar-foot"><div className="wave"/><strong>Falcon One Technologies</strong><span>IT | Cloud | Cybersecurity | AI</span></div>
-  </aside>
-  <main className="main-area">
-   <header className="topbar"><button className="icon-btn mobile-menu" onClick={()=>setDrawer(!drawer)}><Menu/></button><button className="hamburger" onClick={()=>setCollapsed(!collapsed)}><Menu/></button><div className="crumb"><b>{page.group}</b><span>/</span> {page.item}</div><div className="global-search"><Search size={19}/><input placeholder="Search companies, contacts, opportunities..." onChange={e=>setQuery(e.target.value)}/></div><button className="icon-btn notification" onClick={()=>notify('You are all caught up')}><Bell/><i/></button><button className="profile" onClick={()=>setMenu(!menu)}><b>FO</b><span>Falcon One</span><ChevronDown size={15}/></button>{menu&&<div className="profile-menu"><b>Falcon One Technologies</b><span>Demo workspace</span><button onClick={()=>notify('Workspace settings are demo-only')}>Workspace settings</button><button onClick={()=>notify('Signed in as Demo Administrator')}>Account profile</button></div>}</header>
-   <div className="content">
-    {route!== '/' && route!=='/discover/ai-prospect-discovery'?<section className="module-page"><div className="module-hero"><div><span>{page.group}</span><h1>{page.item}</h1><p>Manage {page.item.toLowerCase()} in the demonstration workspace.</p></div><b className="demo-pill">DEMONSTRATION DATA</b></div><div className="module-toolbar"><div className="module-search"><Search size={17}/><input placeholder="Search records..." value={query} onChange={e=>setQuery(e.target.value)}/></div><button className="send-button" onClick={()=>{if(page.item.toLowerCase().includes('task')||page.item.toLowerCase().includes('follow'))addTask();else notify('Use the discovery workspace to select a company record')}}><Plus size={15}/> New Record</button></div>{page.item.toLowerCase().includes('task')||page.item.toLowerCase().includes('follow')?<div className="module-table">{tasks.map(t=><label className="task-line" key={t.id}><input type="checkbox" checked={t.done} onChange={()=>toggleTask(t.id)}/><span className={t.done?'done':''}>{t.text}</span><small>{t.date}</small></label>)}</div>:page.item.toLowerCase().includes('pipeline')||page.item.toLowerCase().includes('opportunit')?<div className="kanban">{['New','Qualified','Engaged','Proposal','Won','Lost'].map(st=><div className="kanban-col" key={st}><h3>{st}</h3>{prospects.filter(p=>p.status===st).map(p=><div className="kanban-card" key={p.id}><b>{p.name}</b><span>{p.value}</span></div>)}</div>)}</div>:<div className="module-table">{prospects.filter(p=>(p.name+' '+p.sector+' '+p.place).toLowerCase().includes(query.toLowerCase())).map(p=><div className="module-record" key={p.id}><div className="avatar">{p.initials}</div><div><b>{p.name}</b><span>{p.sector} · {p.place}</span></div><button className="secondary" onClick={()=>{setSelected(p.id);go('/discover/ai-prospect-discovery')}}>Open Company</button></div>)}</div>}</section>:<>
-    <section className="hero"><div className="hero-mark">/</div><div className="hero-copy"><h1>AI Prospect Discovery</h1><p>Find, research and qualify high-potential businesses aligned to Falcon One’s services.</p></div><div className="ai-chip"><BrainCircuit size={42}/><span>AI</span></div><div className="regions">{[['🇿🇼','Zimbabwe'],['🇿🇦','South Africa'],['🌐','SADC'],['🌍','International']].map(([flag,label])=><button key={label} onClick={()=>notify(`${label} market selected`)}><span>{flag}</span>{label}</button>)}</div></section>
-    <section className="kpis">{[[Users,'2,418','Total Prospects','+6.8%','blue'],[Target,'325','Qualified Opportunities','+12%','red'],[Handshake,'156','Active Engagements','+19%','blue'],[Trophy,'47','Proposals in Progress','+34%','gold'],[Coins,'38','Won / Closed','+27%','gold'],[TrendingUp,'ZAR 14.7M','Pipeline Value','+18%','red']].map(([Icon,val,label,change,color])=><button className="kpi" key={label} onClick={()=>go(pathFor('Convert & Grow','Sales Pipeline'))}><Icon className={color}/><div><strong>{val}</strong><span>{label}</span></div><small>{change}</small></button>)}</section>
-    <section className="workspace">
-     <div className="panel discovery"><div className="panel-heading"><BrainCircuit className="red-icon"/><div><h2>AI Prospect Discovery</h2><p>Discover and prioritise businesses based on your ideal client profile.</p></div></div>
-      <div className="prospect-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search company, industry or keyword..."/><button onClick={()=>notify('Advanced prospect filters opened')}><SlidersHorizontal size={18}/></button></div>
-      <div className="filters"><select aria-label="Industry" onChange={()=>notify('Industry filter applied')}><option>Industry</option><option>Manufacturing</option><option>Healthcare</option><option>IT Services</option></select><select aria-label="Size" onChange={()=>notify('Company size filter applied')}><option>Size</option><option>SME</option><option>Mid-market</option><option>Enterprise</option></select><select aria-label="Service Need" onChange={()=>notify('Service need filter applied')}><option>Service Need</option><option>Managed IT</option><option>Cybersecurity</option><option>Microsoft 365</option></select><select aria-label="Location" onChange={()=>notify('Location filter applied')}><option>Location</option><option>South Africa</option><option>Zimbabwe</option><option>International</option></select></div>
-      <div className="segmented">{['All','High Priority','New'].map((f,i)=><button key={f} className={filter===f?'active':''} onClick={()=>setFilter(f)}>{f} ({i===0?'2,418':i===1?'132':'237'})</button>)}</div>
-      <div className="prospect-list">{filtered.map(p=><button key={p.id} className={`prospect ${selected===p.id?'chosen':''}`} onClick={()=>{setSelected(p.id);setActiveTab('Overview')}}><div className="avatar">{p.initials}</div><div className="prospect-info"><strong>{p.name}</strong><span>{p.sector} · {p.place}</span><div className="tags">{p.tags.map(t=><em key={t}>{t}</em>)}</div></div><b className="score">{p.score}</b><Star size={17} className="star" onClick={e=>{e.stopPropagation();notify('Prospect added to saved list')}}/></button>)}{filtered.length===0&&<div className="empty">No demo prospects match this search.</div>}</div>
-      <div className="list-footer">Showing 1 – {filtered.length} of 2,418 <span><button onClick={()=>notify('Previous page')}>‹</button><button onClick={()=>notify('Next page')}>›</button></span></div>
-     </div>
-     <div className="panel company"><div className="company-head"><div className="avatar large">{company.initials}</div><div className="company-title"><h2>{company.name}</h2><p>{company.sector} &nbsp;|&nbsp; {company.place}</p><div className="status-tags"><em>◆ Direct Client</em><em>● {company.status}</em><em className="priority">♥ {company.priority?'High Priority':'Standard'}</em></div></div><div className="fit-score"><strong>{company.score}</strong><span>Fit Score</span></div><button className="plain-icon" onClick={()=>notify('More company actions')}><MoreVertical/></button></div>
-      <div className="tabs">{[['Overview',CalendarDays],['Contacts',Users],['IT Environment',Laptop],['Opportunity',Trophy],['Notes',NotebookPen]].map(([t,I])=><button key={t} className={activeTab===t?'active':''} onClick={()=>setActiveTab(t)}><I size={16}/>{t}{t==='Contacts'?` (${company.people.length})`:''}</button>)}</div>
-      {activeTab==='Overview'?<><div className="summary-grid"><div className="summary-card"><h3>Company Summary</h3><p>{company.summary}</p></div><div className="summary-card value-card"><h3>Opportunity Value</h3><strong><TrendingUp size={18}/>{company.value}</strong></div><div className="summary-card probability"><h3>Probability</h3><div className="donut" style={{'--pct':company.probability+'%'}}><b>{company.probability}%</b></div></div></div><div className="needs-grid"><div><h3>Key Needs & Opportunities</h3>{company.needs.map(n=><p className="need" key={n}><Check size={16}/>{n}</p>)}</div><div><h3>Recommended Services</h3>{[[Laptop,'Managed IT Services'],[Cloud,'Microsoft 365 & Cloud'],[ShieldCheck,'Cybersecurity'],[Network,'Infrastructure & Networking'],[Bot,'AI & Business Automation']].map(([I,n])=><div className="service" key={n}><I size={16}/>{n}</div>)}</div></div></>:activeTab==='Contacts'?<div className="tab-content"><h3>Key Decision-Makers ({company.people.length})</h3>{company.people.map((p,i)=><Person p={p} key={i}/>)}</div>:<div className="tab-content placeholder-tab"><h3>{activeTab}</h3><p>{activeTab==='IT Environment'?'Technology environment notes and infrastructure observations for this demo prospect.':activeTab==='Opportunity'?'Opportunity value, probability and commercial next steps are shown here in the prototype.':'Add and review internal account notes for this company.'}</p><button className="secondary" onClick={()=>setModal(activeTab)}>+ Add {activeTab==='Notes'?'Note':activeTab==='Opportunity'?'Opportunity detail':'IT detail'}</button></div>}
-      <div className="decision-makers"><div className="section-title"><h3>Key Decision-Makers ({company.people.length})</h3><button onClick={()=>setActiveTab('Contacts')}>View All <ArrowLeft size={14}/></button></div>{company.people.slice(0,4).map((p,i)=><Person p={p} key={i}/>)}</div>
-     </div>
-     <div className="right-stack"><div className="panel outreach"><div className="panel-heading"><Send className="red-icon"/><div><h2>Engage – Outreach Studio</h2><p>Plan and execute targeted engagement for this prospect.</p></div></div><div className="tabs outreach-tabs">{[['Outreach',Send],['Follow-ups',Clock3],['Tasks',CalendarDays],['History',History]].map(([t,I])=><button key={t} className={engageTab===t?'active':''} onClick={()=>setEngageTab(t)}><I size={15}/>{t}</button>)}</div>
-       {engageTab==='Outreach'?<><div className="compose"><h3>Outreach to: {company.name}</h3><div className="field-row"><label>Campaign<select value={campaign} onChange={e=>setCampaign(e.target.value)}><option>Direct Business Client</option><option>Strategic Partnership</option><option>Re-engagement</option></select></label><label>Tone<select value={tone} onChange={e=>setTone(e.target.value)}><option>Professional & Consultative</option><option>Friendly & Conversational</option><option>Executive & Concise</option></select></label></div><label className="subject">Subject<input value={subject} onChange={e=>setSubject(e.target.value)}/></label><textarea value={message} onChange={e=>setMessage(e.target.value)}/></div><div className="outreach-actions"><button className="ai-button" onClick={()=>notify('Demonstration only: AI provider is not connected')}><Sparkles size={15}/> Personalise with AI</button><button className="secondary" onClick={()=>{setSaved(true);setOutreachLog([{companyId:selected,subject,message,status:'Draft saved',date:new Date().toISOString()},...outreachLog]);notify('Outreach draft saved')}}><FileText size={15}/> {saved?'Saved':'Save Template'}</button><button className="send-button" onClick={()=>{setOutreachLog([{companyId:selected,subject,message,status:'Demo prepared — not sent',date:new Date().toISOString()},...outreachLog]);notify('Demo only: message recorded; no email was sent');setEngageTab('History')}}><Send size={15}/> Send Outreach</button></div></>:engageTab==='Follow-ups'?<div className="tab-content"><h3>Follow-up schedule</h3>{tasks.filter(t=>!t.done).map(t=><p className="follow-row" key={t.id}><Clock3 size={16}/>{t.text}<small>{t.date}</small></p>)}</div>:engageTab==='Tasks'?<div className="tab-content"><h3>Task management</h3>{tasks.map(t=><label className="task-line" key={t.id}><input type="checkbox" checked={t.done} onChange={()=>toggleTask(t.id)}/><span className={t.done?'done':''}>{t.text}</span></label>)}</div>:<div className="tab-content"><h3>Engagement history</h3><p className="history-item"><CheckCircle2/> Demo prospect selected for review</p><p className="history-item"><Mail/> Draft outreach prepared</p></div>}
-      </div>
-      <div className="panel actions"><div className="actions-head"><div><CalendarDays className="red-icon"/><h2>Follow-up & Next Actions</h2></div><button onClick={addTask}><Plus size={15}/> Add Task</button></div><div className="task-list">{tasks.map(t=><label className="task-line" key={t.id}><input type="checkbox" checked={t.done} onChange={()=>toggleTask(t.id)}/><span className={t.done?'done':''}>{t.text}</span><small className={t.date==='Due Today'?'due':''}>{t.date}</small></label>)}</div></div></div>
-    </section><footer className="demo-note">DEMO WORKSPACE · Shared sample records are stored in this browser · No live prospect research, AI processing or email delivery is connected.</footer></>}
-   </div>
-   <div className="right-stack">
-    <div className="panel outreach"><div className="panel-heading"><Send className="red-icon"/><div><h2>Outreach Studio</h2><p>Personalised demonstration draft</p></div></div><div className="compose"><h3>Outreach to {company.name}</h3><label className="subject">Subject<input defaultValue={`Technology partnership discussion – ${company.name}`}/></label><textarea defaultValue={`Hi ${cprospects[0]?.name||"there"},\n\nFollowing our research, Falcon One Technologies can support ${company.name} with managed IT, cloud and cybersecurity services.\n\nWould you be available for a brief discovery conversation next week?`}/></div><div className="outreach-actions"><button className="ai-button" onClick={()=>notify("AI personalisation is demonstration-only")}><Sparkles size={14}/>Personalise</button><button className="send-button" onClick={()=>notify("Draft saved; email delivery not connected")}><Send size={14}/>Save Draft</button></div></div>
     <div className="panel actions"><div className="actions-head"><div><CalendarDays/><h2>Follow-up & Next Actions</h2></div><button onClick={()=>notify("Use Tasks & Activities to create an action")}><Plus size={14}/>Add Task</button></div>{store.tasks.slice(0,4).map(t=><label className="task-line" key={t.id}><input type="checkbox" defaultChecked={t.done}/><span>{t.title}</span><small>{t.due}</small></label>)}</div>
    </div>
   </section>
  </>
 }
 
-function Executive({store}){
- const pipeline=store.opportunities.reduce((s,o)=>s+o.value,0);
- return <><PageHero title="Executive Overview" subtitle="Executive-level business intelligence and commercial performance." icon={TrendingUp}/>
- <KPIs items={[
-  {icon:Users,value:store.companies.length*483,label:"Total Prospects",change:"+6.8%",color:"blue"},
-  {icon:Target,value:store.prospects.filter(p=>p.status==="Qualified").length*108,label:"Qualified Opportunities",change:"+12%",color:"red"},
-  {icon:Handshake,value:156,label:"Active Engagements",change:"+19%",color:"blue"},
-  {icon:FileText,value:47,label:"Proposals in Progress",change:"+34%",color:"gold"},
-  {icon:Trophy,value:38,label:"Won / Closed",change:"+27%",color:"gold"},
-  {icon:Coins,value:money(pipeline),label:"Pipeline Value",change:"+18%",color:"red"}
- ]}/>
- <section className="dashboard-grid"><div className="panel chart-panel wide"><div className="panel-heading"><TrendingUp className="red-icon"/><div><h2>Revenue Performance</h2><p>Monthly target versus actual revenue</p></div></div><div className="bar-chart">{[42,58,51,72,64,86,78,92,88,96,104,118].map((v,i)=><div className="bar-col" key={i}><span style={{height:`${v/1.2}%`}}/><small>{["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][i]}</small></div>)}</div></div>
- <div className="panel"><div className="panel-heading"><Target className="red-icon"/><div><h2>Conversion Funnel</h2><p>Current quarter</p></div></div><div className="funnel"><div><span>2,418 Prospects</span><b>100%</b></div><div><span>325 Qualified</span><b>13%</b></div><div><span>156 Engaged</span><b>48%</b></div><div><span>47 Proposals</span><b>30%</b></div><div><span>38 Won</span><b>81%</b></div></div></div></section>
- <section className="dashboard-grid bottom"><div className="panel"><div className="panel-heading"><History/><div><h2>Recent Business Activity</h2></div></div>{store.activities.map(a=><div className="activity-row" key={a.id}><Activity size={16}/><div><strong>{a.detail}</strong><span>{companyName(store,a.companyId)} · {a.user}</span></div><small>{a.date}</small></div>)}</div>
- <div className="panel"><div className="panel-heading"><CalendarDays/><div><h2>Upcoming Priorities</h2></div></div>{store.followups.map(f=><div className="activity-row" key={f.id}><Clock3 size={16}/><div><strong>{f.title}</strong><span>{companyName(store,f.companyId)}</span></div><small>{f.due}</small></div>)}</div></section>
+function Executive({store,navigate,setSelectedCompany}){
+ const pipeline=store.opportunities.reduce((s,o)=>s+Number(o.value||0),0);
+ const qualified=store.opportunities.filter(o=>["Qualified","Discovery","Engaged"].includes(o.stage)).length;
+ const active=store.opportunities.filter(o=>["Engaged","Discovery","Proposal","Negotiation"].includes(o.stage)).length;
+ const proposals=store.proposals.length;
+ const won=store.deals.filter(d=>String(d.status).toLower()=="won"||d.outcome==="Won").length;
+ const stageCounts=["Qualified","Discovery","Engaged","Proposal","Negotiation"].map(stage=>({stage,count:store.opportunities.filter(o=>o.stage===stage||((stage==="Discovery"&&o.stage==="Discovery"))).length}));
+ const maxStage=Math.max(...stageCounts.map(s=>s.count),1);
+ const upcoming=[...store.tasks.filter(t=>!t.done),...store.followups.filter(f=>f.status!=="Completed")].sort((a,b)=>String(a.due||"").localeCompare(String(b.due||""))).slice(0,6);
+ const top=[...store.opportunities].sort((a,b)=>Number(b.value||0)-Number(a.value||0)).slice(0,5);
+ const totalProspects=store.companies.filter(c=>c.relationship==="Prospect"||c.status==="New"||c.status==="Qualified").length;
+ const totalProspectsDisplay=totalProspects;
+ const conversion=store.opportunities.length?Math.round((won/store.opportunities.length)*100):0;
+ return <>
+  <PageHero title="Executive Overview" subtitle="Demonstration management dashboard derived from shared workspace records." icon={TrendingUp}/>
+  <div className="demo-label">DEMONSTRATION DATA — no live financial or AI integration</div>
+  <KPIs items={[
+   {icon:Users,value:totalProspectsDisplay,label:"Total Prospects",color:"blue"},
+   {icon:Target,value:qualified,label:"Qualified Opportunities",color:"red"},
+   {icon:Handshake,value:active,label:"Active Engagements",color:"blue"},
+   {icon:FileText,value:proposals,label:"Proposals in Progress",color:"gold"},
+   {icon:Trophy,value:won,label:"Won / Closed Deals",color:"gold"},
+   {icon:Coins,value:money(pipeline),label:"Pipeline Value",color:"red"}
+  ]}/>
+  <section className="executive-grid">
+   <div className="panel executive-panel"><div className="panel-heading"><KanbanSquare className="red-icon"/><div><h2>Sales Pipeline Overview</h2><p>Opportunity count by active stage</p></div></div>{store.opportunities.length?<div className="stage-bars">{["Qualified","Discovery","Engaged","Proposal","Negotiation"].map(stage=>{const count=store.opportunities.filter(o=>o.stage===stage).length;return <div className="stage-row" key={stage}><span>{stage}</span><div><i style={{width:`${count/maxStage*100}%`}}/></div><b>{count}</b></div>})}</div>:<div className="empty">No opportunities in the shared workspace.</div>}</div>
+   <div className="panel executive-panel"><div className="panel-heading"><TrendingUp/><div><h2>Revenue Performance</h2><p>Accepted quotation value by record date</p></div></div>{store.quotations.filter(q=>q.status==="Accepted").length?<MonthlyRevenueChart store={store}/>:<div className="empty">No accepted quotation revenue records.</div>}</div>
+   <div className="panel executive-panel"><div className="panel-heading"><Coins/><div><h2>Monthly Sales Trends</h2><p>Quotation records by month</p></div></div><MonthlyRecordChart store={store}/></div>
+   <div className="panel executive-panel"><div className="panel-heading"><Activity/><div><h2>Recent Prospect Activity</h2></div></div>{store.activities.length?<div className="compact-list">{store.activities.slice(0,5).map(a=><div className="activity-row" key={a.id}><Activity size={16}/><div><strong>{a.detail}</strong><span>{companyName(store,a.companyId)}</span></div><small>{a.date}</small></div>)}</div>:<div className="empty">No application activity has been recorded.</div>}</div>
+   <div className="panel executive-panel"><div className="panel-heading"><CalendarDays/><div><h2>Upcoming Activities</h2></div></div>{upcoming.length?<div className="compact-list">{upcoming.map((x,i)=><div className="activity-row" key={x.id||i}><Clock3 size={16}/><div><strong>{x.title}</strong><span>{companyName(store,x.companyId)}</span></div><small>{x.due}</small></div>)}</div>:<div className="empty">No upcoming tasks or follow-ups.</div>}</div>
+   <div className="panel executive-panel"><div className="panel-heading"><Trophy/><div><h2>Top Opportunities</h2></div></div>{top.length?<div className="compact-list">{top.map(o=><div className="activity-row" key={o.id}><Target size={16}/><div><strong>{o.name}</strong><span>{companyName(store,o.companyId)} · {o.stage}</span></div><small>{money(o.value)}</small></div>)}</div>:<div className="empty">No opportunities recorded.</div>}</div>
+   <div className="panel executive-panel"><div className="panel-heading"><BarChart3/><div><h2>Sales Conversion Summary</h2></div></div><div className="conversion-summary"><div><b>{store.prospects.length}</b><span>Prospects</span></div><div><b>{qualified}</b><span>Qualified</span></div><div><b>{store.opportunities.length}</b><span>Opportunities</span></div><div><b>{conversion}%</b><span>Won share</span></div></div></div>
+   <div className="panel executive-panel ai-highlights"><div className="panel-heading"><Bot className="red-icon"/><div><h2>Rule-Based Opportunity Highlights</h2><p>Demonstration logic only</p></div></div>{store.opportunities.slice(0,4).map(o=><div className="highlight-row" key={o.id}><Sparkles/><div><strong>{o.name}</strong><span>{companyName(store,o.companyId)} · {o.nextAction}</span></div><b>{o.priority||o.stage}</b></div>)}</div>
+  </section>
+  <section className="quick-actions"><h2>Quick actions</h2><div>
+   <button onClick={()=>navigate("AI Prospect Discovery")}><Compass/>Discover Prospects</button>
+   <button onClick={()=>navigate("All Companies")}><Building2/>Add Company</button>
+   <button onClick={()=>navigate("Opportunities")}><Target/>Create Opportunity</button>
+   <button onClick={()=>navigate("Quotations Engine")}><FileText/>Create Quotation</button>
+   <button onClick={()=>navigate("Follow-ups")}><CalendarDays/>Schedule Follow-up</button>
+   <button onClick={()=>navigate("Sales Pipeline")}><KanbanSquare/>Open Sales Pipeline</button>
+  </div></section>
  </>;
 }
+function MonthlyRevenueChart({store}){
+ const months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+ const values=months.map((_,i)=>store.quotations.filter(q=>q.status==="Accepted"&&Number(q.date?.slice(5,7))===i+1).reduce((sum,q)=>sum+Number(q.total||0),0));
+ const max=Math.max(...values,1);
+ return <div className="mini-bar-chart">{values.map((v,i)=><div key={i}><i style={{height:`${v/max*100}%`}}/><span>{months[i]}</span></div>)}</div>;
+}
+function MonthlyRecordChart({store}){
+ const months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+ const values=months.map((_,i)=>store.quotations.filter(q=>Number(q.date?.slice(5,7))===i+1).length);
+ const max=Math.max(...values,1);
+ return <div className="mini-bar-chart">{values.map((v,i)=><div key={i}><i style={{height:`${v/max*100}%`}}/><span>{months[i]}</span></div>)}</div>;
+}
 function Today({store,updateStore,notify}){
- const toggle=id=>updateStore(s=>{s.tasks=s.tasks.map(t=>t.id===id?{...t,done:!t.done}:t);return s});
- return <><PageHero title="Today's Action Plan" subtitle="Your scheduled work, overdue follow-ups and priority engagements." icon={CalendarDays}/><KPIs items={[{icon:Clock3,value:store.followups.length,label:"Scheduled Today",color:"blue"},{icon:Clock3,value:1,label:"Overdue",color:"red"},{icon:Handshake,value:4,label:"Prospect Engagements",color:"blue"},{icon:Check,value:store.tasks.filter(t=>t.done).length,label:"Completed",color:"gold"}]}/>
- <section className="dashboard-grid"><div className="panel action-list"><div className="panel-heading"><ClipboardCheck className="red-icon"/><div><h2>Daily Priorities</h2></div></div>{store.tasks.map(t=><label className="task-line large" key={t.id}><input type="checkbox" checked={t.done} onChange={()=>toggle(t.id)}/><div><strong>{t.title}</strong><span>{companyName(store,t.companyId)} · {t.assigned}</span></div><em className={t.priority==="High"?"priority":""}>{t.priority}</em></label>)}</div>
- <div className="panel"><div className="panel-heading"><Clock3 className="red-icon"/><div><h2>Overdue & Upcoming</h2></div></div>{store.followups.map(f=><div className="activity-row" key={f.id}><Clock3 size={16}/><div><strong>{f.title}</strong><span>{f.assigned}</span></div><small className={f.status==="Overdue"?"overdue":""}>{f.due}</small></div>)}</div></section></>
+ const [filter,setFilter]=useState("All");
+ const [modal,setModal]=useState(false);
+ const [editing,setEditing]=useState(null);
+ const today=new Date().toISOString().slice(0,10);
+ const openEdit=t=>{setEditing(t);setModal(true)};
+ const save=e=>{
+  e.preventDefault();const f=new FormData(e.currentTarget);
+  const record={title:f.get("title"),companyId:f.get("company")||"",contactId:f.get("contact")||"",due:f.get("due"),priority:f.get("priority"),assigned:f.get("assigned"),category:f.get("category")};
+  updateStore(s=>{
+   if(editing){s.tasks=s.tasks.map(t=>t.id===editing.id?{...t,...record}:t);recordActivity(s,{type:"Task updated",detail:`Task updated: ${record.title}`,companyId:record.companyId,contactId:record.contactId,taskId:editing.id,user:record.assigned});}
+   else {const task={id:uid("task"),...record,done:false};s.tasks.push(task);recordActivity(s,{type:"Task created",detail:`Task created: ${record.title}`,companyId:record.companyId,contactId:record.contactId,taskId:task.id,user:record.assigned});}
+   return s;
+  });
+  setModal(false);setEditing(null);notify(editing?"Task updated":"Task created");
+ };
+ const toggle=t=>updateStore(s=>{
+  s.tasks=s.tasks.map(x=>x.id===t.id?{...x,done:!x.done}:x);
+  recordActivity(s,{type:t.done?"Task reopened":"Task completed",detail:`${t.done?"Task reopened":"Task completed"}: ${t.title}`,companyId:t.companyId,contactId:t.contactId,taskId:t.id,user:t.assigned});
+  return s;
+ });
+ const remove=t=>updateStore(s=>{
+  s.tasks=s.tasks.filter(x=>x.id!==t.id);
+  recordActivity(s,{type:"Task deleted",detail:`Task deleted: ${t.title}`,companyId:t.companyId,contactId:t.contactId,user:t.assigned});
+  return s;
+ });
+ const rows=store.tasks.filter(t=>{
+  if(filter==="Today") return t.due===today&&!t.done;
+  if(filter==="Overdue") return t.due&&t.due<today&&!t.done;
+  if(filter==="Upcoming") return t.due&&t.due>today&&!t.done;
+  if(filter==="Completed") return t.done;
+  return true;
+ });
+ const dueToday=store.tasks.filter(t=>t.due===today&&!t.done).length;
+ const overdue=store.tasks.filter(t=>t.due&&t.due<today&&!t.done).length;
+ const completedToday=store.tasks.filter(t=>t.done&&t.due===today).length;
+ return <>
+  <PageHero title="Today's Action Plan" subtitle="Daily productivity workspace for shared tasks and follow-ups." icon={CalendarDays} label="Create Task" action={<Plus size={16}/>} onAction={()=>{setEditing(null);setModal(true)}}/>
+  <div className="demo-label">DEMONSTRATION DATA — changes persist in this browser</div>
+  <KPIs items={[
+   {icon:Clock3,value:dueToday,label:"Due Today",color:"blue"},
+   {icon:Clock3,value:overdue,label:"Overdue",color:"red"},
+   {icon:CalendarDays,value:store.followups.filter(f=>f.status!=="Completed").length,label:"Upcoming Meetings",color:"gold"},
+   {icon:Check,value:completedToday,label:"Completed Today",color:"gold"}
+  ]}/>
+  <section className="workspace-toolbar"><div className="filter-tabs">{["All","Today","Overdue","Upcoming","Completed"].map(f=><button key={f} className={filter===f?"active":""} onClick={()=>setFilter(f)}>{f}</button>)}</div><div className="daily-target"><b>{completedToday} / {dueToday+completedToday}</b><span>Daily task target: due today</span></div></section>
+  <section className="dashboard-grid today-grid">
+   <div className="panel action-list"><div className="panel-heading"><ClipboardCheck className="red-icon"/><div><h2>Task Workspace</h2><p>{rows.length} matching task(s)</p></div></div>{rows.length?rows.map(t=><div className="task-workspace-row" key={t.id}><label><input type="checkbox" checked={t.done} onChange={()=>toggle(t)}/><span className={t.done?"done":""}><strong>{t.title}</strong><small>{companyName(store,t.companyId)} · {contactName(store,t.contactId)}</small></span></label><div><em className={`priority-${t.priority?.toLowerCase()}`}>{t.priority}</em><small>{t.due||"No date"}</small><button onClick={()=>openEdit(t)} title="Edit task"><Edit3 size={14}/></button><button onClick={()=>remove(t)} title="Delete task"><Trash2 size={14}/></button></div></div>):<div className="empty">No tasks match this filter.</div>}</div>
+   <div className="panel"><div className="panel-heading"><Clock3 className="red-icon"/><div><h2>Priority Follow-ups</h2></div></div>{store.followups.filter(f=>f.status!=="Completed").sort((a,b)=>String(a.due).localeCompare(String(b.due))).map(f=><div className="activity-row" key={f.id}><Clock3 size={16}/><div><strong>{f.title}</strong><span>{companyName(store,f.companyId)} · {f.assigned}</span></div><small className={f.status==="Overdue"?"overdue":""}>{f.due}</small></div>)}{!store.followups.length&&<div className="empty">No follow-ups scheduled.</div>}</div>
+  </section>
+  {modal&&<Modal title={editing?"Edit task":"Create task"} onClose={()=>{setModal(false);setEditing(null)}}><form className="modal-form" onSubmit={save}><label>Task name<input name="title" required defaultValue={editing?.title||""}/></label><label>Company<select name="company" defaultValue={editing?.companyId||""}><option value="">Unassigned</option>{store.companies.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label>Contact<select name="contact" defaultValue={editing?.contactId||""}><option value="">Unassigned</option>{store.contacts.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label>Due date<input name="due" type="date" required defaultValue={editing?.due||today}/></label><label>Priority<select name="priority" defaultValue={editing?.priority||"Medium"}><option>High</option><option>Medium</option><option>Low</option></select></label><label>Assigned<select name="assigned" defaultValue={editing?.assigned||"Thando N."}>{store.users.map(u=><option key={u.id}>{u.name}</option>)}</select></label><label>Category<select name="category" defaultValue={editing?.category||"Follow-up"}><option>Follow-up</option><option>Meeting</option><option>Outreach</option><option>Proposal</option></select></label><button className="primary" type="submit">{editing?"Save changes":"Create task"}</button></form></Modal>}
+ </>;
 }
+
 function SalesPerformance({store}){
- return <><PageHero title="Sales Performance" subtitle="Individual, monthly and quarterly commercial performance." icon={BarChart3}/>
- <KPIs items={store.users.map(u=>({icon:Target,value:money(650000+(u.workload*135000)),label:u.name,color:"blue",change:"+8%"}))}/>
- <section className="dashboard-grid"><div className="panel chart-panel wide"><div className="panel-heading"><TrendingUp/><div><h2>Revenue vs Target</h2></div></div><div className="comparison-bars">{store.users.map(u=><div className="comparison" key={u.id}><b>{u.name}</b><span><i style={{width:`${65+u.workload*3}%`}}/></span><strong>{money(650000+u.workload*135000)}</strong></div>)}</div></div><div className="panel"><div className="panel-heading"><Trophy/><div><h2>Closed Performance</h2></div></div>{store.users.map(u=><div className="metric-line" key={u.id}><span>{u.name}</span><strong>{u.workload-2} deals</strong></div>)}</div></section></>
+ const [period,setPeriod]=useState("This month");
+ const [customStart,setCustomStart]=useState("");
+ const [customEnd,setCustomEnd]=useState("");
+ const [representative,setRepresentative]=useState("All representatives");
+ const now=new Date();
+ const today=now.toISOString().slice(0,10);
+ const inPeriod=(date)=>{
+  if(!date) return false;
+  const d=new Date(`${date.slice(0,10)}T00:00:00`);
+  if(period==="Today") return date.slice(0,10)===today;
+  if(period==="This week"){const start=new Date(now);start.setDate(now.getDate()-now.getDay()+1);return d>=start&&d<=now;}
+  if(period==="This month") return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth();
+  if(period==="This quarter"){const start=now.getMonth()-now.getMonth()%3;return d.getFullYear()===now.getFullYear()&&d.getMonth()>=start&&d.getMonth()<=start+2;}
+  if(period==="This year") return d.getFullYear()===now.getFullYear();
+  if(period==="Custom"&&customStart&&customEnd) return date.slice(0,10)>=customStart&&date.slice(0,10)<=customEnd;
+  return true;
+ };
+ const accepted=store.quotations.filter(q=>q.status==="Accepted"&&inPeriod(q.date)&&(!representative||representative==="All representatives"||store.prospects.find(p=>p.companyId===q.companyId)?.assigned===representative));
+ const totalRevenue=accepted.reduce((sum,q)=>sum+Number(q.total||0),0);
+ const won=store.deals.filter(d=>(d.status?.toLowerCase()==="won"||d.outcome==="Won")&&(!representative||representative==="All representatives"||d.owner===representative));
+ const lost=store.deals.filter(d=>(d.status?.toLowerCase()==="lost"||d.outcome==="Lost")&&(!representative||representative==="All representatives"||d.owner===representative));
+ const repOpps=store.opportunities.filter(o=>representative==="All representatives"||o.owner===representative);
+ const pipeline=repOpps.reduce((sum,o)=>sum+Number(o.value||0),0);
+ const wonValue=won.reduce((sum,d)=>sum+Number(d.value||0),0);
+ const conversion=repOpps.length?Math.round((won.length/repOpps.length)*100):0;
+ const averageDeal=repOpps.length?Math.round(pipeline/repOpps.length):0;
+ const stages=["Qualified","Discovery","Engaged","Proposal","Negotiation","Won","Lost"];
+ const stageMax=Math.max(...stages.map(s=>repOpps.filter(o=>o.stage===s).length),1);
+ const months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+ const monthly=months.map((_,i)=>accepted.filter(q=>Number(q.date?.slice(5,7))===i+1).reduce((sum,q)=>sum+Number(q.total||0),0));
+ const monthlyMax=Math.max(...monthly,1);
+ const activityMonths=months.map((_,i)=>store.activities.filter(a=>Number(a.date?.slice(5,7))===i+1).length);
+ const activityMax=Math.max(...activityMonths,1);
+ const actual=wonValue;
+ return <>
+  <PageHero title="Sales Performance" subtitle="Demonstration sales analytics derived from shared quotations, opportunities and deals." icon={BarChart3}/>
+  <div className="demo-label">DEMONSTRATION DATA — no live financial performance</div>
+  <div className="analytics-controls"><label>Period<select value={period} onChange={e=>setPeriod(e.target.value)}>{["Today","This week","This month","This quarter","This year","Custom"].map(p=><option key={p}>{p}</option>)}</select></label>{period==="Custom"&&<><label>Start<input type="date" value={customStart} onChange={e=>setCustomStart(e.target.value)}/></label><label>End<input type="date" value={customEnd} onChange={e=>setCustomEnd(e.target.value)}/></label></>}<label>Sales representative<select value={representative} onChange={e=>setRepresentative(e.target.value)}><option>All representatives</option>{store.users.map(u=><option key={u.id}>{u.name}</option>)}</select></label></div>
+  <KPIs items={[
+   {icon:Coins,value:money(totalRevenue),label:"Total Revenue",color:"red"},
+   {icon:TrendingUp,value:money(totalRevenue),label:"Monthly Revenue",color:"blue"},
+   {icon:Layers,value:money(pipeline),label:"Pipeline Value",color:"gold"},
+   {icon:Trophy,value:won.length,label:"Won Opportunities",color:"gold"},
+   {icon:X,value:lost.length,label:"Lost Opportunities",color:"red"},
+   {icon:Target,value:`${conversion}%`,label:"Conversion Rate",color:"blue"},
+   {icon:Coins,value:money(averageDeal),label:"Average Deal Value",color:"gold"},
+   {icon:Clock3,value:"Not recorded",label:"Average Sales Cycle",color:"blue"}
+  ]}/>
+  <section className="executive-grid sales-grid">
+   <div className="panel executive-panel wide-chart"><div className="panel-heading"><TrendingUp/><div><h2>Monthly Revenue</h2><p>Accepted quotations only</p></div></div><div className="mini-bar-chart tall">{monthly.map((v,i)=><div key={i}><i style={{height:`${v/monthlyMax*100}%`}}/><span>{months[i]}</span></div>)}</div></div>
+   <div className="panel executive-panel"><div className="panel-heading"><Layers/><div><h2>Pipeline Stage Distribution</h2></div></div><div className="stage-bars">{stages.map(stage=>{const count=repOpps.filter(o=>o.stage===stage).length;return <div className="stage-row" key={stage}><span>{stage}</span><div><i style={{width:`${count/stageMax*100}%`}}/></div><b>{count}</b></div>})}</div></div>
+   <div className="panel executive-panel"><div className="panel-heading"><Target/><div><h2>Opportunity Conversion</h2></div></div><div className="conversion-summary"><div><b>{repOpps.length}</b><span>Opportunities</span></div><div><b>{won.length}</b><span>Won</span></div><div><b>{lost.length}</b><span>Lost</span></div><div><b>{conversion}%</b><span>Conversion</span></div></div></div>
+   <div className="panel executive-panel"><div className="panel-heading"><Activity/><div><h2>Sales Activity Trends</h2><p>Recorded application activities</p></div></div><div className="mini-bar-chart">{activityMonths.map((v,i)=><div key={i}><i style={{height:`${v/activityMax*100}%`}}/><span>{months[i]}</span></div>)}</div></div>
+   <div className="panel executive-panel wide-chart"><div className="panel-heading"><Trophy/><div><h2>Sales Target vs Actual</h2><p>No sales target is configured in the shared workspace</p></div></div><div className="target-vs"><div><span>Actual won value</span><b>{money(actual)}</b></div><div><span>Configured target</span><b>Not configured</b></div></div></div>
+  </section>
+ </>;
 }
-function OpportunityAlerts({store,notify}){
- const alerts=[
-  ["High-value opportunity","Delta Manufacturing managed IT transformation","ZAR 1.2M","Proposal","red"],
-  ["Stagnant opportunity","Nyati Holdings infrastructure refresh","ZAR 860K","18 days inactive","gold"],
-  ["Follow-up recommendation","Capital Health security assessment","ZAR 740K","Due today","blue"],
-  ["Expiring opportunity","Network Modernisation","ZAR 520K","Close date 90 days","red"],
-  ["Cross-selling opportunity","Delta Manufacturing","ZAR 480K","Cybersecurity expansion","blue"]
- ];
- return <><PageHero title="AI Opportunity Alerts" subtitle="Demonstration recommendations based on available records. No AI provider is connected." ai icon={Bot}/><div className="alert-banner"><Sparkles/><b>Demonstration functionality</b><span>Recommendations are illustrative and may change when an AI provider is connected.</span></div>
- <section className="card-grid alert-grid">{alerts.map((a,i)=><button className="alert-card" key={a[0]} onClick={()=>notify(`${a[0]} opened`)}><div className={`alert-icon ${a[4]}`}><Bot/></div><div><strong>{a[0]}</strong><h3>{a[1]}</h3><p>{a[2]} · {a[3]}</p></div><ArrowUpRight/></button>)}</section></>
+function OpportunityAlerts({store,updateStore,notify,navigate,setSelectedCompany}){
+ const [filter,setFilter]=useState("All");
+ const state=store.alertStates||{};
+ const today=new Date().toISOString().slice(0,10);
+ const alerts=[];
+ store.prospects.forEach(p=>{if(p.status==="New"&&p.fit>=84){alerts.push({id:`high-fit-${p.id}`,category:"New high-fit prospects",title:"New high-fit prospect identified",companyId:p.companyId,opportunityId:null,value:store.companies.find(c=>c.id===p.companyId)?.value||0,reason:`Fit score ${p.fit}% and status ${p.status}.`,priority:p.priority==="High"?"High":"Medium",date:today,next:"Review the profile and initiate introduction outreach."})}});
+ store.tasks.filter(t=>!t.done&&(t.due<=today)).forEach(t=>{alerts.push({id:`task-${t.id}`,category:"Opportunities requiring follow-up",title:"Scheduled action requires follow-up",companyId:t.companyId,taskId:t.id,value:store.companies.find(c=>c.id===t.companyId)?.value||0,reason:t.due<today?"This task is overdue.":"This task is due today.",priority:t.priority||"Medium",date:today,next:"Open the task and complete or reschedule it."})});
+ store.opportunities.forEach(o=>{
+  if(["Qualified","Discovery","Engaged"].includes(o.stage)) alerts.push({id:`stagnant-${o.id}`,category:"Stagnant opportunities",title:"Opportunity may need a stage update",companyId:o.companyId,opportunityId:o.id,value:o.value,reason:`It remains in ${o.stage} with no stage-specific activity record.`,priority:o.value>=800000?"High":"Medium",date:today,next:"Review the opportunity and schedule a meaningful next step."});
+  if(o.value>=800000) alerts.push({id:`value-${o.id}`,category:"High-value potential deals",title:"High-value opportunity detected",companyId:o.companyId,opportunityId:o.id,value:o.value,reason:"Opportunity value is ZAR 800,000 or higher.",priority:"High",date:today,next:"Confirm decision-makers and commercial next action."});
+  if(o.closeDate&&o.closeDate>=today){const days=Math.ceil((new Date(o.closeDate)-new Date(today))/86400000);if(days<=90)alerts.push({id:`closing-${o.id}`,category:"Opportunities approaching expected closing",title:"Opportunity close date is approaching",companyId:o.companyId,opportunityId:o.id,value:o.value,reason:`Expected close date is ${o.closeDate} (${days} days away).`,priority:days<=30?"High":"Medium",date:today,next:"Confirm close plan and remove blocking actions."})}
+ });
+ store.proposals.filter(p=>p.status==="In review"||p.status==="Draft").forEach(p=>alerts.push({id:`proposal-${p.id}`,category:"Proposal follow-up reminders",title:"Proposal requires follow-up",companyId:p.companyId,value:p.value,reason:`Proposal status is ${p.status}.`,priority:"High",date:p.date,next:"Schedule a proposal review follow-up."}));
+ store.communications.filter(c=>c.outcome?.toLower?.().includes("reply")||c.outcome?.toLower?.().includes("scheduled")).forEach(c=>alerts.push({id:`engagement-${c.id}`,category:"Prospects showing increased engagement",title:"Contact activity indicates engagement",companyId:c.companyId,contactId:c.contactId,value:store.companies.find(x=>x.id===c.companyId)?.value||0,reason:`Recorded outcome: ${c.outcome}.`,priority:"Medium",date:c.date,next:"Create a follow-up while the engagement is active."}));
+ const visible=alerts.filter(a=>!state[a.id]?.dismissed&&(filter==="All"||a.category===filter));
+ const dismiss=id=>updateStore(s=>{s.alertStates={...(s.alertStates||{}),[id]:{...(s.alertStates?.[id]||{}),dismissed:true}};return s});
+ const reviewed=id=>updateStore(s=>{s.alertStates={...(s.alertStates||{}),[id]:{...(s.alertStates?.[id]||{}),reviewed:true}};return s});
+ const createFollow=a=>updateStore(s=>{
+  s.followups.push({id:uid("fol"),companyId:a.companyId,contactId:a.contactId||null,title:a.next,due:today,priority:a.priority,assigned:"Thando N.",status:"Scheduled"});
+  recordActivity(s,{type:"Follow-up scheduled",detail:`Follow-up scheduled: ${a.title}`,companyId:a.companyId,contactId:a.contactId,user:"Thando N."});
+  s.alertStates={...(s.alertStates||{}),[a.id]:{...(s.alertStates?.[a.id]||{}),reviewed:true}};
+  return s;
+ });
+ const categories=["All","New high-fit prospects","Opportunities requiring follow-up","Stagnant opportunities","High-value potential deals","Proposal follow-up reminders","Prospects showing increased engagement","Opportunities approaching expected closing"];
+ return <>
+  <PageHero title="AI Opportunity Alerts" subtitle="Transparent rule-based opportunity monitoring; no live AI service is connected." ai icon={Bot}/>
+  <div className="alert-banner"><Sparkles/><div><b>Demonstration rule engine</b><span>Alerts are generated from current shared records. Dismissed and reviewed states persist in browser storage.</span></div></div>
+  <div className="filter-tabs alert-filter">{categories.map(c=><button key={c} className={filter===c?"active":""} onClick={()=>setFilter(c)}>{c==="All"?"All alerts":c}</button>)}</div>
+  <section className="alert-grid">{visible.length?visible.map(a=><article className="alert-card-record" key={a.id}><div className={`alert-icon ${a.priority==="High"?"red":a.priority==="Medium"?"gold":"blue"}`}><Bot/></div><div className="alert-card-copy"><div className="alert-meta"><span>{a.category}</span><em className={`priority-${a.priority.toLowerCase()}`}>{a.priority}</em>{state[a.id]?.reviewed&&<em className="reviewed">Reviewed</em>}</div><h3>{a.title}</h3><p className="alert-company">{companyName(store,a.companyId)}</p>{a.value>0&&<p className="alert-value">{money(a.value)}</p>}<p><b>Reason:</b> {a.reason}</p><p><b>Next action:</b> {a.next}</p><small>Generated {a.date}</small></div><div className="alert-actions"><button onClick={()=>navigate("All Companies")}><Building2/>Open Company</button>{a.opportunityId&&<button onClick={()=>navigate("Opportunities")}><Target/>View Opportunity</button>}<button onClick={()=>createFollow(a)}><CalendarDays/>Create Follow-up</button><button onClick={()=>reviewed(a.id)}><Check/>Mark Reviewed</button><button className="dismiss" onClick={()=>dismiss(a.id)}><X/>Dismiss Alert</button></div></article>):<div className="panel empty-state-wide"><Bot/><h3>No alerts match this view</h3><p>Current records do not trigger this rule, or all matching alerts were dismissed.</p></div>}</section>
+ </>;
 }
-function ActivityView({store,timeline=false}){
- const rows=timeline?store.activities:[...store.activities,...store.communications.map(c=>({...c,type:c.type,detail:c.subject,date:c.date}))];
- return <><PageHero title={timeline?"Interaction Timeline":"Recent Activity"} subtitle={timeline?"Chronological company and contact interactions.":"Recently created records and business activity."} icon={History}/><section className="panel timeline-panel">{rows.map((r,i)=><div className="timeline-row" key={r.id||i}><div className="timeline-dot"/><div><strong>{r.type||r.detail}</strong><p>{r.detail||r.subject}</p><span>{r.user||r.assigned||"Falcon One"} · {companyName(store,r.companyId)}</span></div><time>{r.date}</time></div>)}</section></>
+function ActivityView({store,timeline=false,navigate,setSelectedCompany}){
+ const [search,setSearch]=useState("");
+ const [type,setType]=useState("All");
+ const [date,setDate]=useState("");
+ const [company,setCompany]=useState("All");
+ const [user,setUser]=useState("All");
+ const communications=(store.communications||[]).map(c=>({...c,type:c.type==="Draft"?"Outreach draft":c.type,detail:c.subject,contactId:c.contactId}));
+ const rows=[...(store.activities||[]),...communications.filter(c=>!store.activities?.some(a=>a.detail===c.subject))];
+ const types=[...new Set(rows.map(r=>r.type).filter(Boolean))];
+ const filtered=[...rows].filter(r=>{
+  const hay=`${r.type||""} ${r.detail||r.subject||""} ${companyName(store,r.companyId)} ${r.user||""}`.toLowerCase();
+ return hay.includes(search.toLowerCase())&&(type==="All"||r.type===type)&&(!date||String(r.date).startsWith(date))&&(company==="All"||r.companyId===company)&&(user==="All"||r.user===user);
+ }).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
+ return <>
+  <PageHero title={timeline?"Interaction Timeline":"Recent Activity"} subtitle="Chronological application activity derived from actual shared records." icon={History}/>
+  <div className="demo-label">DEMONSTRATION DATA — seeded history is retained for context</div>
+  <section className="activity-workspace">
+   <div className="activity-filters"><label><span>Search</span><div className="toolbar-search"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search activities"/></div></label><label><span>Activity type</span><select value={type} onChange={e=>setType(e.target.value)}><option>All</option>{types.map(t=><option key={t}>{t}</option>)}</select></label><label><span>Date</span><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label><span>Company</span><select value={company} onChange={e=>setCompany(e.target.value)}><option value="All">All companies</option>{store.companies.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label><span>User</span><select value={user} onChange={e=>setUser(e.target.value)}><option value="All">All users</option>{[...new Set([...store.users.map(u=>u.name),...rows.map(r=>r.user).filter(Boolean)])].map(u=><option key={u}>{u}</option>)}</select></label></div>
+   <div className="panel timeline-panel">{filtered.length?filtered.map(r=><div className="timeline-row" key={r.id||`${r.type}-${r.date}-${r.detail}`}><div className="timeline-dot"/><div><strong>{r.type||r.detail}</strong><p>{r.detail||r.subject}</p><span>{r.user||r.assigned||"Falcon One"} · {companyName(store,r.companyId)}</span>{r.contactId&&<button onClick={()=>navigate("Contacts & Decision-Makers")}>View contact</button>}{r.taskId&&<button onClick={()=>navigate("Today's Action Plan")}>Open task</button>}{r.opportunityId&&<button onClick={()=>navigate("Opportunities")}>Open opportunity</button>}{r.quotationId&&<button onClick={()=>navigate("Quotations Engine")}>Open quotation</button>}<button onClick={()=>navigate("All Companies")}>Open company</button></div><time>{r.date}</time></div>):<div className="empty">No activities match the selected filters.</div>}</div>
+  </section>
+ </>;
 }
 
 function CompanyIntelligence({store,selected,setSelectedCompany}){
@@ -509,7 +648,7 @@ function QuotationTemplates({store,updateStore,notify}){
 
 function Proposals({store,updateStore,notify}){
  const [modal,setModal]=useState(false);
- const add=e=>{e.preventDefault();const f=new FormData(e.currentTarget);updateStore(s=>{s.proposals.push({id:uid("prop"),name:f.get("name"),companyId:f.get("company"),status:"Draft",value:Number(f.get("value")),date:new Date().toISOString().slice(0,10),services:f.get("services")});return s});setModal(false);notify("Proposal created");};
+ const add=e=>{e.preventDefault();const f=new FormData(e.currentTarget);updateStore(s=>{const proposal={id:uid("prop"),name:f.get("name"),companyId:f.get("company"),status:"Draft",value:Number(f.get("value")),date:new Date().toISOString().slice(0,10),services:f.get("services")};s.proposals.push(proposal);recordActivity(s,{type:"Proposal created",detail:`Proposal created: ${proposal.name}`,companyId:proposal.companyId,user:"Falcon One Demo User"});return s});setModal(false);notify("Proposal created");};
  const pdf=p=>{const doc=new jsPDF();doc.setFillColor(7,26,64);doc.rect(0,0,210,32,"F");doc.setTextColor(255,255,255);doc.setFontSize(18);doc.text("FALCON ONE",15,18);doc.setTextColor(20,34,56);doc.setFontSize(20);doc.text("Proposal",15,48);doc.setFontSize(11);doc.text(p.name,15,58);doc.text(`Customer: ${companyName(store,p.companyId)}`,15,68);doc.text(`Services: ${p.services}`,15,78);doc.text(`Value: ${money(p.value)}`,15,88);doc.save(`${p.name}.pdf`);notify("Proposal PDF downloaded")};
  return <><PageHero title="Proposals" subtitle="Proposal creation, service selection and document tracking." icon={BriefcaseBusiness} label="Create Proposal" action={<Plus size={16}/>} onAction={()=>setModal(true)}/><section className="panel data-panel"><Table columns={["Proposal","Company","Status","Value","Date","Services","Actions"]} rows={store.proposals.map(p=>[p.name,companyName(store,p.companyId),p.status,money(p.value),p.date,p.services,<div className="row-actions"><button onClick={()=>notify("Proposal preview opened")}><FileText size={14}/></button><button onClick={()=>pdf(p)}><Download size={14}/></button></div>])}/></section>{modal&&<Modal title="Create proposal" onClose={()=>setModal(false)}><form className="modal-form" onSubmit={add}><label>Proposal name<input name="name" required/></label><label>Company<select name="company">{store.companies.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label>Services<input name="services" defaultValue="Managed IT, Microsoft 365, Cybersecurity"/></label><label>Proposal value<input name="value" type="number"/></label><button className="primary" type="submit">Create proposal</button></form></Modal>}</>
 }
