@@ -365,19 +365,35 @@ function Discovery({store,updateStore,notify,selectedCompany,setSelectedCompany,
  const [query,setQuery]=useState("");
  const [industry,setIndustry]=useState("All");
  const [status,setStatus]=useState("All");
+ const [tab,setTab]=useState("Overview");
+ const [noteDraft,setNoteDraft]=useState("");
  const prospects=store.prospects.filter(p=>{
   const c=store.companies.find(x=>x.id===p.companyId);
-  return (!query||`${c.name} ${c.industry} ${c.location}`.toLowerCase().includes(query.toLowerCase()))&&(industry==="All"||c.industry===industry)&&(status==="All"||p.status===status);
+  return c&&(!query||`${c.name} ${c.industry} ${c.location}`.toLowerCase().includes(query.toLowerCase()))&&(industry==="All"||c.industry===industry)&&(status==="All"||p.status===status);
  });
  const company=selected||store.companies[0];
- const cprospects=store.contacts.filter(c=>c.companyId===company.id);
+ const contacts=store.contacts.filter(c=>c.companyId===company.id);
+ const companyProspects=store.prospects.filter(p=>p.companyId===company.id);
+ const opportunities=store.opportunities.filter(o=>o.companyId===company.id);
+ const notes=store.notes.filter(n=>n.companyId===company.id).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const addNote=e=>{
+  e.preventDefault();
+  const text=noteDraft.trim();if(!text)return;
+  updateStore(s=>{
+   s.notes.unshift({id:uid("note"),companyId:company.id,text,date:new Date().toISOString().slice(0,10),user:"Falcon One"});
+   s.activities.unshift({id:uid("act"),companyId:company.id,type:"Company note added",date:new Date().toISOString().slice(0,16).replace("T"," "),user:"Falcon One",detail:"A company intelligence note was added."});
+   return s;
+  });
+  setNoteDraft("");notify("Company note saved");
+ };
+ const tabs=["Overview",`Contacts (${contacts.length})`,"IT Environment","Opportunity","Notes"];
  return <>
   <PageHero title="AI Prospect Discovery" subtitle="Find, research and qualify high-potential businesses aligned to Falcon One’s services." ai/>
   <KPIs items={[
-   {icon:Users,value:store.companies.length*483,label:"Total Prospects",change:"+6.8%",color:"blue"},
-   {icon:Target,value:store.prospects.filter(p=>p.status==="Qualified").length*108,label:"Qualified",change:"+12%",color:"red"},
-   {icon:Handshake,value:156,label:"Active Engagements",change:"+19%",color:"blue"},
-   {icon:TrendingUp,value:"ZAR 14.7M",label:"Pipeline Value",change:"+18%",color:"red"}
+   {icon:Users,value:store.prospects.length,label:"Total Prospects",change:"Demonstration",color:"blue"},
+   {icon:Target,value:store.prospects.filter(p=>p.status==="Qualified").length,label:"Qualified",change:"Shared records",color:"red"},
+   {icon:Handshake,value:store.tasks.filter(t=>!t.done).length+store.followups.filter(f=>f.status!=="Completed").length,label:"Active Engagements",change:"Open actions",color:"blue"},
+   {icon:TrendingUp,value:money(store.opportunities.reduce((sum,o)=>sum+Number(o.value||0),0)),label:"Pipeline Value",change:"Shared opportunities",color:"red"}
   ]}/>
   <section className="workspace discovery-layout">
    <div className="panel discovery">
@@ -393,23 +409,27 @@ function Discovery({store,updateStore,notify,selectedCompany,setSelectedCompany,
     <div className="prospect-list">{prospects.map(p=>{
      const c=store.companies.find(x=>x.id===p.companyId);
      return <button key={p.id} className={`prospect ${company.id===c.id?"chosen":""}`} onClick={()=>setSelectedCompany(c.id)}>
-      <div className="avatar">{c.initials}</div><div className="prospect-info"><strong>{c.name}</strong><span>{c.industry} · {c.location}</span><div className="tags">{c.services.slice(0,3).map(t=><em key={t}>{t}</em>)}</div></div><b className="score">{p.fit}</b><Star size={16} onClick={e=>{e.stopPropagation();notify("Prospect saved to favourites")}}/>
+      <div className="avatar">{c.initials}</div><div className="prospect-info"><strong>{c.name}</strong><span>{c.industry} · {c.location}</span><div className="tags">{(c.services||[]).slice(0,3).map(t=><em key={t}>{t}</em>)}</div></div><b className="score">{p.fit}</b><Star size={16} onClick={e=>{e.stopPropagation();updateStore(s=>{if(!s.saved.includes(p.id))s.saved.push(p.id);return s});notify("Prospect saved to favourites")}}/>
      </button>
-    })}</div>
+    })}{!prospects.length&&<div className="empty">No prospects match these filters.</div>}</div>
    </div>
    <div className="panel company">
-    <div className="company-head"><div className="avatar large">{company.initials}</div><div className="company-title"><h2>{company.name}</h2><p>{company.industry} | {company.location}</p><div className="status-tags"><em>{company.relationship}</em><em>{company.status}</em></div></div><div className="fit-score"><strong>{store.prospects.find(p=>p.companyId===company.id)?.fit||84}</strong><span>Fit Score</span></div></div>
-    <div className="tabs"><button className="active">Overview</button><button>Contacts ({cprospects.length})</button><button>IT Environment</button><button>Opportunity</button><button>Notes</button></div>
-    <div className="summary-grid"><div className="summary-card"><h3>Company Summary</h3><p>{company.notes}</p></div><div className="summary-card value-card"><h3>Opportunity Value</h3><strong><TrendingUp size={17}/>{money(company.value)}</strong></div><div className="summary-card probability"><h3>Probability</h3><div className="donut" style={{"--pct":"68%"}}><b>68%</b></div></div></div>
-    <div className="needs-grid"><div><h3>Key Needs</h3>{company.challenges.map(n=><p className="need" key={n}><Check size={15}/>{n}</p>)}</div><div><h3>Recommended Services</h3>{company.services.map(n=><div className="service" key={n}><Sparkles size={14}/>{n}</div>)}</div></div>
-    <div className="decision-makers"><div className="section-title"><h3>Decision-Makers</h3></div>{cprospects.map(p=><div className="person" key={p.id}><div className="avatar small">{p.initials}</div><div className="person-name"><b>{p.name}</b><span>{p.title}</span></div><button onClick={()=>notify(`Email prepared for ${p.name}`)}><Mail size={15}/></button><em>{p.authority}</em></div>)}</div>
-
-    </div>
-    <EngageStudio store={store} updateStore={updateStore} notify={notify} company={company}/>
-   </section>
-  </>;
+    <div className="company-head"><div className="avatar large">{company.initials}</div><div className="company-title"><h2>{company.name}</h2><p>{company.industry} | {company.location}</p><div className="status-tags"><em>{company.relationship}</em><em>{company.status}</em></div></div><div className="fit-score"><strong>{store.prospects.find(p=>p.companyId===company.id)?.fit||"—"}</strong><span>Fit Score</span></div></div>
+    <div className="tabs">{tabs.map((label,index)=><button key={label} className={tab===["Overview","Contacts","IT Environment","Opportunity","Notes"][index]?"active":""} onClick={()=>setTab(["Overview","Contacts","IT Environment","Opportunity","Notes"][index])}>{label}</button>)}</div>
+    {tab==="Overview"&&<div className="tab-content">
+     <div className="summary-grid"><div className="summary-card"><h3>Company Summary</h3><p>{company.notes||"No company summary has been recorded."}</p></div><div className="summary-card value-card"><h3>Opportunity Value</h3><strong><TrendingUp size={17}/>{money(company.value)}</strong></div><div className="summary-card probability"><h3>Qualification</h3><div className="donut" style={{"--pct":`${companyProspects[0]?.fit||0}%`}}><b>{companyProspects[0]?.fit||"—"}</b></div></div></div>
+     <div className="needs-grid"><div><h3>Key Needs</h3>{(company.challenges||[]).length?company.challenges.map(n=><p className="need" key={n}><Check size={15}/>{n}</p>):<p className="empty">No needs recorded.</p>}</div><div><h3>Recommended Services</h3>{(company.services||[]).length?company.services.map(n=><div className="service" key={n}><Sparkles size={14}/>{n}</div>):<p className="empty">No services recorded.</p>}</div></div>
+     <div className="decision-makers"><div className="section-title"><h3>Decision-Makers</h3><button onClick={()=>setTab("Contacts")}>View all <ArrowUpRight size={13}/></button></div>{contacts.length?contacts.slice(0,4).map(p=><div className="person" key={p.id}><div className="avatar small">{p.initials}</div><div className="person-name"><b>{p.name}</b><span>{p.title}</span></div><button onClick={()=>notify(`Email prepared for ${p.name}`)}><Mail size={15}/></button><em>{p.authority}</em></div>):<div className="empty">No contacts are linked to this company.</div>}</div>
+    </div>}
+    {tab==="Contacts"&&<div className="tab-content"><div className="section-title"><h3>Company Contacts & Decision-Makers</h3><span className="demo-pill">{contacts.length} CONTACTS</span></div>{contacts.length?contacts.map(c=><div className="contact-card" key={c.id}><div className="avatar">{c.initials}</div><div><strong>{c.name}</strong><span>{c.title}</span><p><Mail size={14}/>{c.email||"No email recorded"}</p><p><Phone size={14}/>{c.phone||"No telephone recorded"}</p></div><em>{c.authority||"Contact"}</em></div>):<div className="empty">No contacts are linked to {company.name} yet. Add a contact through Relationships → Contacts & Decision-Makers.</div>}</div>}
+    {tab==="IT Environment"&&<div className="tab-content"><div className="section-title"><h3>IT Environment & Technology Profile</h3><span className="demo-pill">COMPANY RECORD</span></div>{Array.isArray(company.itEnvironment)&&company.itEnvironment.length?company.itEnvironment.map((item,i)=><div className="follow-row" key={i}><div><b>{item.name||item.category||"Technology"}</b><p>{item.details||item.status||"Details recorded in company profile"}</p></div><small>{item.status||"Recorded"}</small></div>):<><div className="empty">A detailed IT environment has not yet been recorded for this company. The services and needs below are existing company-profile fields, not independently verified infrastructure findings.</div><div className="needs-grid"><div><h3>Recorded service interests</h3>{(company.services||[]).map(s=><p className="need" key={s}><Laptop size={15}/>{s}</p>)}</div><div><h3>Recorded technology needs</h3>{(company.challenges||[]).map(s=><p className="need" key={s}><ShieldCheck size={15}/>{s}</p>)}</div></div></>}</div>}
+    {tab==="Opportunity"&&<div className="tab-content"><div className="section-title"><h3>Company Opportunities</h3><button onClick={()=>window.location.assign("/convert-and-grow/opportunities")}>Manage opportunities <ArrowUpRight size={13}/></button></div>{opportunities.length?opportunities.map(o=><div className="follow-row" key={o.id}><div><b>{o.name}</b><p>{o.stage} · {o.probability||0}% probability · Expected close {o.closeDate||"Not set"}</p><small>Owner: {o.owner||"Unassigned"} · {o.services||"Services not specified"}</small></div><strong>{money(o.value)}</strong></div>):<div className="empty">No opportunities are linked to this company yet. Create one in Convert & Grow → Opportunities.</div>}</div>}
+    {tab==="Notes"&&<div className="tab-content"><div className="section-title"><h3>Company Notes & Research History</h3><span className="demo-pill">{notes.length} NOTES</span></div><form className="note-entry" onSubmit={addNote}><textarea value={noteDraft} onChange={e=>setNoteDraft(e.target.value)} placeholder={`Add a research note for ${company.name}...`} rows={3}/><button className="primary" type="submit" disabled={!noteDraft.trim()}><Plus size={14}/>Save Note</button></form>{notes.length?notes.map(n=><div className="note-card" key={n.id}><p>{n.text}</p><small>{n.user||"Falcon One"} · {n.date}</small></div>):<div className="empty">No notes have been recorded for this company yet.</div>}</div>}
+   </div>
+   <EngageStudio store={store} updateStore={updateStore} notify={notify} company={company}/>
+  </section>
+ </>;
 }
-
 function Executive({store}){
  const pipeline=store.opportunities.reduce((sum,o)=>sum+Number(o.value||0),0);
  const qualified=store.prospects.filter(p=>p.status==="Qualified").length;
