@@ -351,49 +351,94 @@ function Discovery({store,updateStore,notify,selectedCompany,setSelectedCompany,
 }
 
 function Executive({store}){
- const pipeline=store.opportunities.reduce((s,o)=>s+o.value,0);
- return <><PageHero title="Executive Overview" subtitle="Executive-level business intelligence and commercial performance." icon={TrendingUp}/>
+ const pipeline=store.opportunities.reduce((sum,o)=>sum+Number(o.value||0),0);
+ const qualified=store.prospects.filter(p=>p.status==="Qualified").length;
+ const active=store.tasks.filter(t=>!t.done).length+store.followups.filter(f=>f.status!=="Completed").length;
+ const proposals=store.proposals.filter(p=>!["Won","Lost","Accepted"].includes(p.status)).length;
+ const won=store.deals.filter(d=>d.outcome==="Won"||d.status==="Won").length;
+ const revenue=store.deals.filter(d=>d.outcome==="Won"||d.status==="Won").reduce((sum,d)=>sum+Number(d.value||0),0);
+ const stages=["New Lead","Qualified","Engaged","Discovery","Proposal","Negotiation","Won","Lost"];
+ const recent=[...store.activities].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,6);
+ const upcoming=[...store.tasks.filter(t=>!t.done),...store.followups.filter(f=>f.status!=="Completed")].sort((a,b)=>String(a.due||a.date).localeCompare(String(b.due||b.date))).slice(0,6);
+ const top=store.opportunities.slice().sort((a,b)=>Number(b.value||0)-Number(a.value||0)).slice(0,5);
+ return <><PageHero title="Executive Overview" subtitle="Management view of the live demonstration records in this workspace." icon={TrendingUp}/>
  <KPIs items={[
-  {icon:Users,value:store.companies.length*483,label:"Total Prospects",change:"+6.8%",color:"blue"},
-  {icon:Target,value:store.prospects.filter(p=>p.status==="Qualified").length*108,label:"Qualified Opportunities",change:"+12%",color:"red"},
-  {icon:Handshake,value:156,label:"Active Engagements",change:"+19%",color:"blue"},
-  {icon:FileText,value:47,label:"Proposals in Progress",change:"+34%",color:"gold"},
-  {icon:Trophy,value:38,label:"Won / Closed",change:"+27%",color:"gold"},
-  {icon:Coins,value:money(pipeline),label:"Pipeline Value",change:"+18%",color:"red"}
+  {icon:Users,value:store.prospects.length,label:"Total Prospects",color:"blue"},
+  {icon:Target,value:qualified,label:"Qualified Prospects",color:"red"},
+  {icon:Handshake,value:active,label:"Open Activities",color:"blue"},
+  {icon:FileText,value:proposals,label:"Proposals in Progress",color:"gold"},
+  {icon:Trophy,value:won,label:"Won Deals",color:"gold"},
+  {icon:Coins,value:money(pipeline),label:"Pipeline Value",color:"red"}
  ]}/>
- <section className="dashboard-grid"><div className="panel chart-panel wide"><div className="panel-heading"><TrendingUp className="red-icon"/><div><h2>Revenue Performance</h2><p>Monthly target versus actual revenue</p></div></div><div className="bar-chart">{[42,58,51,72,64,86,78,92,88,96,104,118].map((v,i)=><div className="bar-col" key={i}><span style={{height:`${v/1.2}%`}}/><small>{["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][i]}</small></div>)}</div></div>
- <div className="panel"><div className="panel-heading"><Target className="red-icon"/><div><h2>Conversion Funnel</h2><p>Current quarter</p></div></div><div className="funnel"><div><span>2,418 Prospects</span><b>100%</b></div><div><span>325 Qualified</span><b>13%</b></div><div><span>156 Engaged</span><b>48%</b></div><div><span>47 Proposals</span><b>30%</b></div><div><span>38 Won</span><b>81%</b></div></div></div></section>
- <section className="dashboard-grid bottom"><div className="panel"><div className="panel-heading"><History/><div><h2>Recent Business Activity</h2></div></div>{store.activities.map(a=><div className="activity-row" key={a.id}><Activity size={16}/><div><strong>{a.detail}</strong><span>{companyName(store,a.companyId)} · {a.user}</span></div><small>{a.date}</small></div>)}</div>
- <div className="panel"><div className="panel-heading"><CalendarDays/><div><h2>Upcoming Priorities</h2></div></div>{store.followups.map(f=><div className="activity-row" key={f.id}><Clock3 size={16}/><div><strong>{f.title}</strong><span>{companyName(store,f.companyId)}</span></div><small>{f.due}</small></div>)}</div></section>
- </>;
+ <section className="dashboard-grid"><div className="panel chart-panel wide"><div className="panel-heading"><TrendingUp className="red-icon"/><div><h2>Pipeline by Stage</h2><p>Opportunity values from shared records</p></div></div>{stages.map(stage=>{const items=store.opportunities.filter(o=>o.stage===stage);const value=items.reduce((sum,o)=>sum+Number(o.value||0),0);return <div className="metric-line" key={stage}><span>{stage} · {items.length}</span><strong>{money(value)}</strong></div>})}</div>
+ <div className="panel"><div className="panel-heading"><Coins className="red-icon"/><div><h2>Closed Revenue</h2><p>Only deals marked won</p></div></div><h2>{money(revenue)}</h2><p>{won} won deals recorded</p><div className="metric-line"><span>Pipeline value</span><strong>{money(pipeline)}</strong></div><div className="metric-line"><span>Qualified prospects</span><strong>{qualified}</strong></div></div></section>
+ <section className="dashboard-grid bottom"><div className="panel"><div className="panel-heading"><History/><div><h2>Recent Business Activity</h2></div></div>{recent.length?recent.map(a=><div className="activity-row" key={a.id}><Activity size={16}/><div><strong>{a.detail||a.type}</strong><span>{companyName(store,a.companyId)} · {a.user||"Demonstration user"}</span></div><small>{a.date}</small></div>):<div className="empty">No activity has been recorded yet.</div>}</div>
+ <div className="panel"><div className="panel-heading"><CalendarDays/><div><h2>Upcoming Priorities</h2></div></div>{upcoming.length?upcoming.map(t=><div className="activity-row" key={t.id}><Clock3 size={16}/><div><strong>{t.title}</strong><span>{companyName(store,t.companyId)}</span></div><small>{t.due||t.date}</small></div>):<div className="empty">No outstanding tasks or follow-ups.</div>}</div></section>
+ <section className="panel data-panel"><div className="panel-heading"><Target/><div><h2>Top Opportunities</h2><p>Ranked by estimated value</p></div></div><Table columns={["Opportunity","Company","Stage","Value","Probability","Expected close"]} rows={top.map(o=>[o.name,companyName(store,o.companyId),o.stage,money(o.value),`${o.probability||0}%`,o.closeDate||"Not set"])}/></section>
+ <div className="demo-note">DEMONSTRATION DATA · KPIs and tables are calculated from shared workspace records. Closed revenue is zero until a deal is marked Won.</div></>;
 }
 function Today({store,updateStore,notify}){
+ const [filter,setFilter]=useState("All");
+ const today=new Date().toISOString().slice(0,10);
+ const tasks=store.tasks.filter(t=>{
+  const due=t.due||"";
+  if(filter==="Completed")return t.done;
+  if(filter==="Overdue")return !t.done&&due&&due<today;
+  if(filter==="Today")return !t.done&&due===today;
+  if(filter==="Upcoming")return !t.done&&due>today;
+  return true;
+ });
  const toggle=id=>updateStore(s=>{s.tasks=s.tasks.map(t=>t.id===id?{...t,done:!t.done}:t);return s});
- return <><PageHero title="Today's Action Plan" subtitle="Your scheduled work, overdue follow-ups and priority engagements." icon={CalendarDays}/><KPIs items={[{icon:Clock3,value:store.followups.length,label:"Scheduled Today",color:"blue"},{icon:Clock3,value:1,label:"Overdue",color:"red"},{icon:Handshake,value:4,label:"Prospect Engagements",color:"blue"},{icon:Check,value:store.tasks.filter(t=>t.done).length,label:"Completed",color:"gold"}]}/>
- <section className="dashboard-grid"><div className="panel action-list"><div className="panel-heading"><ClipboardCheck className="red-icon"/><div><h2>Daily Priorities</h2></div></div>{store.tasks.map(t=><label className="task-line large" key={t.id}><input type="checkbox" checked={t.done} onChange={()=>toggle(t.id)}/><div><strong>{t.title}</strong><span>{companyName(store,t.companyId)} · {t.assigned}</span></div><em className={t.priority==="High"?"priority":""}>{t.priority}</em></label>)}</div>
- <div className="panel"><div className="panel-heading"><Clock3 className="red-icon"/><div><h2>Overdue & Upcoming</h2></div></div>{store.followups.map(f=><div className="activity-row" key={f.id}><Clock3 size={16}/><div><strong>{f.title}</strong><span>{f.assigned}</span></div><small className={f.status==="Overdue"?"overdue":""}>{f.due}</small></div>)}</div></section></>
+ const open=store.tasks.filter(t=>!t.done).length,overdue=store.tasks.filter(t=>!t.done&&t.due&&t.due<today).length;
+ return <><PageHero title="Today's Action Plan" subtitle="Daily work queue based on your actual tasks and follow-ups." icon={CalendarDays} label="Manage Tasks" action={<ArrowUpRight size={15}/>} onAction={()=>window.location.assign("/engage/tasks-and-activities")}/>
+ <KPIs items={[{icon:Clock3,value:store.tasks.filter(t=>!t.done&&t.due===today).length,label:"Due Today",color:"blue"},{icon:Clock3,value:overdue,label:"Overdue Tasks",color:"red"},{icon:ClipboardCheck,value:open,label:"Outstanding Tasks",color:"blue"},{icon:Check,value:store.tasks.filter(t=>t.done).length,label:"Completed Tasks",color:"gold"}]}/>
+ <div className="view-switch">{["All","Today","Overdue","Upcoming","Completed"].map(x=><button key={x} className={filter===x?"active":""} onClick={()=>setFilter(x)}>{x}</button>)}</div>
+ <section className="panel action-list"><div className="panel-heading"><ClipboardCheck className="red-icon"/><div><h2>{filter} Tasks</h2><p>Changes are saved to the shared demonstration workspace.</p></div></div>{tasks.length?tasks.map(t=><label className="task-line large" key={t.id}><input type="checkbox" checked={!!t.done} onChange={()=>toggle(t.id)}/><div><strong>{t.title}</strong><span>{companyName(store,t.companyId)} · {contactName(store,t.contactId)} · {t.assigned||"Unassigned"}</span></div><em className={t.priority==="High"?"priority":""}>{t.priority||"Normal"}</em><small>{t.due||"No due date"}</small></label>):<div className="empty">No tasks match this filter.</div>}</section>
+ <section className="panel data-panel"><div className="panel-heading"><Clock3/><div><h2>Scheduled Follow-ups</h2></div></div><Table columns={["Follow-up","Company","Contact","Due","Priority","Status"]} rows={store.followups.map(f=>[f.title,companyName(store,f.companyId),contactName(store,f.contactId),f.due,f.priority,f.status])}/></section>
+ <div className="demo-note">DEMONSTRATION DATA · Dates are evaluated using the current browser date.</div></>;
 }
 function SalesPerformance({store}){
- return <><PageHero title="Sales Performance" subtitle="Individual, monthly and quarterly commercial performance." icon={BarChart3}/>
- <KPIs items={store.users.map(u=>({icon:Target,value:money(650000+(u.workload*135000)),label:u.name,color:"blue",change:"+8%"}))}/>
- <section className="dashboard-grid"><div className="panel chart-panel wide"><div className="panel-heading"><TrendingUp/><div><h2>Revenue vs Target</h2></div></div><div className="comparison-bars">{store.users.map(u=><div className="comparison" key={u.id}><b>{u.name}</b><span><i style={{width:`${65+u.workload*3}%`}}/></span><strong>{money(650000+u.workload*135000)}</strong></div>)}</div></div><div className="panel"><div className="panel-heading"><Trophy/><div><h2>Closed Performance</h2></div></div>{store.users.map(u=><div className="metric-line" key={u.id}><span>{u.name}</span><strong>{u.workload-2} deals</strong></div>)}</div></section></>
+ const [period,setPeriod]=useState("All time");
+ const opportunities=store.opportunities;
+ const pipeline=opportunities.reduce((sum,o)=>sum+Number(o.value||0),0);
+ const won=store.deals.filter(d=>d.outcome==="Won"||d.status==="Won");
+ const lost=store.deals.filter(d=>d.outcome==="Lost"||d.status==="Lost");
+ const revenue=won.reduce((sum,d)=>sum+Number(d.value||0),0);
+ const totalClosed=won.length+lost.length;
+ const conversion=totalClosed?Math.round(won.length/totalClosed*100):0;
+ const average=won.length?revenue/won.length:0;
+ const stages=["New Lead","Qualified","Engaged","Discovery","Proposal","Negotiation","Won","Lost"];
+ const activities=store.activities.length;
+ return <><PageHero title="Sales Performance" subtitle="Performance indicators calculated from shared prospects, opportunities, deals and activities." icon={BarChart3}/>
+ <div className="report-toolbar"><label>Reporting period<select value={period} onChange={e=>setPeriod(e.target.value)}><option>All time</option><option>This month</option><option>This quarter</option><option>This year</option></select></label><span className="demo-pill">DEMONSTRATION DATA</span></div>
+ <KPIs items={[{icon:Coins,value:money(revenue),label:"Closed Revenue",color:"red"},{icon:TrendingUp,value:money(pipeline),label:"Open Pipeline",color:"blue"},{icon:Trophy,value:won.length,label:"Won Deals",color:"gold"},{icon:X,value:lost.length,label:"Lost Deals",color:"red"},{icon:Target,value:`${conversion}%`,label:"Closed Deal Win Rate",color:"blue"},{icon:BarChart3,value:money(average),label:"Average Won Deal",color:"gold"}]}/>
+ <section className="dashboard-grid"><div className="panel chart-panel wide"><div className="panel-heading"><TrendingUp/><div><h2>Pipeline Stage Distribution</h2><p>Opportunity count and value by current stage</p></div></div>{stages.map(stage=>{const rows=opportunities.filter(o=>o.stage===stage);const value=rows.reduce((sum,o)=>sum+Number(o.value||0),0);return <div className="metric-line" key={stage}><span>{stage} ({rows.length})</span><strong>{money(value)}</strong></div>})}</div>
+ <div className="panel"><div className="panel-heading"><Users/><div><h2>Sales Representative Overview</h2><p>Assigned pipeline value from opportunity owners</p></div></div>{store.users.map(u=>{const rows=opportunities.filter(o=>o.owner===u.name);return <div className="metric-line" key={u.id}><span>{u.name} · {rows.length} opportunities</span><strong>{money(rows.reduce((sum,o)=>sum+Number(o.value||0),0))}</strong></div>})}</div></section>
+ <section className="panel data-panel"><div className="panel-heading"><Activity/><div><h2>Recorded Sales Activity</h2><p>{activities} activity records in this workspace</p></div></div><Table columns={["Activity","Company","Date","Owner","Details"]} rows={store.activities.map(a=>[a.type,companyName(store,a.companyId),a.date,a.user,a.detail])}/></section>
+ <div className="demo-note">DEMONSTRATION DATA · No revenue, targets, or conversion figures are fabricated. Closed-deal metrics remain zero until deals are marked Won or Lost. Period selector is a display filter placeholder pending dated aggregation.</div></>;
 }
 function OpportunityAlerts({store,notify}){
- const alerts=[
-  ["High-value opportunity","Delta Manufacturing managed IT transformation","ZAR 1.2M","Proposal","red"],
-  ["Stagnant opportunity","Nyati Holdings infrastructure refresh","ZAR 860K","18 days inactive","gold"],
-  ["Follow-up recommendation","Capital Health security assessment","ZAR 740K","Due today","blue"],
-  ["Expiring opportunity","Network Modernisation","ZAR 520K","Close date 90 days","red"],
-  ["Cross-selling opportunity","Delta Manufacturing","ZAR 480K","Cybersecurity expansion","blue"]
- ];
- return <><PageHero title="AI Opportunity Alerts" subtitle="Demonstration recommendations based on available records. No AI provider is connected." ai icon={Bot}/><div className="alert-banner"><Sparkles/><b>Demonstration functionality</b><span>Recommendations are illustrative and may change when an AI provider is connected.</span></div>
- <section className="card-grid alert-grid">{alerts.map((a,i)=><button className="alert-card" key={a[0]} onClick={()=>notify(`${a[0]} opened`)}><div className={`alert-icon ${a[4]}`}><Bot/></div><div><strong>{a[0]}</strong><h3>{a[1]}</h3><p>{a[2]} · {a[3]}</p></div><ArrowUpRight/></button>)}</section></>
+ const today=new Date().toISOString().slice(0,10);
+ const alerts=[];
+ store.prospects.filter(p=>p.priority==="High"&&p.fit>=85).forEach(p=>alerts.push({id:`fit-${p.id}`,title:"High-fit prospect",companyId:p.companyId,reason:`Fit score ${p.fit}; priority marked High.`,priority:"High",next:"Review prospect and qualify an opportunity.",value:store.opportunities.find(o=>o.companyId===p.companyId)?.value}));
+ store.tasks.filter(t=>!t.done&&t.due&&t.due<=today).forEach(t=>alerts.push({id:`task-${t.id}`,title:t.due<today?"Overdue follow-up":"Task due today",companyId:t.companyId,reason:t.title,priority:t.priority||"Medium",next:"Complete or reschedule the linked task."}));
+ store.opportunities.filter(o=>o.stage==="Proposal").forEach(o=>alerts.push({id:`proposal-${o.id}`,title:"Proposal requires attention",companyId:o.companyId,reason:`${o.name} is currently at Proposal stage.`,priority:"High",next:o.nextAction||"Contact the decision-maker.",value:o.value}));
+ store.opportunities.filter(o=>o.closeDate&&o.closeDate>=today&&o.closeDate<=new Date(Date.now()+30*86400000).toISOString().slice(0,10)).forEach(o=>alerts.push({id:`close-${o.id}`,title:"Expected close date approaching",companyId:o.companyId,reason:`Expected close: ${o.closeDate}.`,priority:"Medium",next:o.nextAction||"Confirm decision timeline.",value:o.value}));
+ return <><PageHero title="AI Opportunity Alerts" subtitle="Rule-based alerts generated from current demonstration records; no live AI service is connected." ai icon={Bot}/><div className="alert-banner"><Sparkles/><b>Transparent rule-based monitoring</b><span>Alerts are generated from fit scores, due dates and opportunity stages.</span></div>
+ <section className="card-grid alert-grid">{alerts.length?alerts.map(a=><div className="alert-card" key={a.id}><div className="alert-icon"><Bot/></div><div><strong>{a.title}</strong><h3>{companyName(store,a.companyId)}</h3><p>{a.reason}</p>{a.value!=null&&<b>{money(a.value)}</b>}<p>Priority: {a.priority}</p><small>Recommended action: {a.next}</small></div><button className="secondary" onClick={()=>notify(`Open company: ${companyName(store,a.companyId)}`)}>Review</button></div>):<div className="empty">No opportunity alerts are currently triggered by the available records.</div>}</section>
+ <div className="demo-note">DEMONSTRATION DATA · Alert rules run locally against shared records. They are not AI-generated recommendations.</div></>;
 }
 function ActivityView({store,timeline=false}){
- const rows=timeline?store.activities:[...store.activities,...store.communications.map(c=>({...c,type:c.type,detail:c.subject,date:c.date}))];
- return <><PageHero title={timeline?"Interaction Timeline":"Recent Activity"} subtitle={timeline?"Chronological company and contact interactions.":"Recently created records and business activity."} icon={History}/><section className="panel timeline-panel">{rows.map((r,i)=><div className="timeline-row" key={r.id||i}><div className="timeline-dot"/><div><strong>{r.type||r.detail}</strong><p>{r.detail||r.subject}</p><span>{r.user||r.assigned||"Falcon One"} · {companyName(store,r.companyId)}</span></div><time>{r.date}</time></div>)}</section></>
+ const [query,setQuery]=useState("");
+ const [type,setType]=useState("All");
+ const rows=[...store.activities,...store.communications.map(c=>({...c,type:c.type||"Communication",detail:c.subject||c.outcome}))].sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const filtered=rows.filter(r=>(type==="All"||r.type===type)&&(!query||`${r.type} ${r.detail||r.subject||""} ${companyName(store,r.companyId)} ${r.user||""}`.toLowerCase().includes(query.toLowerCase())));
+ const types=[...new Set(rows.map(r=>r.type).filter(Boolean))];
+ return <><PageHero title={timeline?"Interaction Timeline":"Recent Activity"} subtitle={timeline?"Chronological company and contact interactions.":"Actual activity records generated by workspace actions."} icon={History}/>
+ <div className="module-toolbar"><div className="module-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search activity, company or user"/></div><select value={type} onChange={e=>setType(e.target.value)}><option>All</option>{types.map(t=><option key={t}>{t}</option>)}</select></div>
+ <section className="panel timeline-panel">{filtered.length?filtered.map((r,i)=><div className="timeline-row" key={r.id||i}><div className="timeline-dot"/><div><strong>{r.type||r.detail}</strong><p>{r.detail||r.subject||r.outcome}</p><span>{r.user||r.assigned||"Demonstration user"} · {companyName(store,r.companyId)}</span></div><time>{r.date}</time></div>):<div className="empty">No activity records match your filters.</div>}</section>
+ <div className="demo-note">DEMONSTRATION DATA · This timeline is sourced from persisted activity and communication records.</div></>;
 }
-
 function CompanyIntelligence({store,selected,setSelectedCompany}){
  const [tab,setTab]=useState("Overview");
  const contacts=store.contacts.filter(c=>c.companyId===selected.id);
