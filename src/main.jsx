@@ -302,6 +302,65 @@ function Workspace({active,store,updateStore,notify,selectedCompany,setSelectedC
  }
 }
 
+function EngageStudio({store,updateStore,notify,company}){
+ const [tab,setTab]=useState("Outreach");
+ const [subject,setSubject]=useState("Technology Partnership Discussion");
+ const [message,setMessage]=useState("Hello {{contact_name}},\\n\\nFollowing our research into {{company_name}}, Falcon One Technologies would like to explore how we can support your organisation with managed IT, Microsoft 365 and cybersecurity services.\\n\\nWould you be available for a short discussion?\\n\\nKind regards,\\nFalcon One Technologies");
+ const [taskModal,setTaskModal]=useState(false);
+ const contacts=store.contacts.filter(c=>c.companyId===company.id);
+ const tasks=store.tasks.filter(t=>!t.done&&(t.companyId===company.id||!t.companyId));
+ const followups=store.followups.filter(f=>f.companyId===company.id);
+ const history=[...store.communications.filter(c=>c.companyId===company.id),...store.activities.filter(a=>a.companyId===company.id)].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).slice(0,5);
+ const saveOutreach=()=>{
+  updateStore(s=>{
+   s.communications.push({id:uid("com"),companyId:company.id,contactId:contacts[0]?.id||"",type:"Outreach Draft",date:new Date().toISOString().slice(0,10),subject,outcome:"Draft saved — email delivery is not connected",user:"Falcon One",campaign:"Direct outreach"});
+   s.activities.unshift({id:uid("act"),companyId:company.id,type:"Outreach Draft Saved",detail:subject,date:new Date().toISOString().slice(0,10),user:"Falcon One"});
+   return s;
+  });
+  notify("Outreach draft saved. Email delivery is not connected.");
+ };
+ const addTask=e=>{
+  e.preventDefault();const f=new FormData(e.currentTarget);
+  updateStore(s=>{
+   const task={id:uid("task"),title:f.get("title"),companyId:company.id,contactId:f.get("contact"),due:f.get("due"),priority:f.get("priority"),assigned:"Falcon One",category:"Follow-up",done:false};
+   s.tasks.unshift(task);
+   s.activities.unshift({id:uid("act"),companyId:company.id,type:"Task Created",detail:task.title,date:new Date().toISOString().slice(0,10),user:"Falcon One"});
+   return s;
+  });
+  setTaskModal(false);notify("Task added to Follow-up & Next Actions");
+ };
+ const completeTask=id=>updateStore(s=>{
+  const task=s.tasks.find(t=>t.id===id);if(task){task.done=true;s.activities.unshift({id:uid("act"),companyId:task.companyId,type:"Task Completed",detail:task.title,date:new Date().toISOString().slice(0,10),user:"Falcon One"});}
+  return s;
+ });
+ const completeFollowup=id=>updateStore(s=>{
+  const item=s.followups.find(f=>f.id===id);if(item){item.status="Completed";s.activities.unshift({id:uid("act"),companyId:item.companyId,type:"Follow-up Completed",detail:item.title,date:new Date().toISOString().slice(0,10),user:"Falcon One"});}
+  return s;
+ });
+ return <div className="right-stack">
+  <div className="panel outreach">
+   <div className="panel-heading"><Send className="red-icon"/><div><h2>Engage – Outreach Studio</h2><p>Plan and execute targeted engagement for this prospect.</p></div></div>
+   <div className="tabs outreach-tabs">{["Outreach","Follow-ups","Tasks","History"].map((name,i)=><button key={name} className={tab===name?"active":""} onClick={()=>setTab(name)}>{[<Send size={13}/>,<Clock3 size={13}/>,<CalendarDays size={13}/>,<History size={13}/>][i]}{name}</button>)}</div>
+   {tab==="Outreach"&&<div className="compose">
+    <h3>Outreach to: {company.name}</h3>
+    <div className="field-row"><label>Campaign<select defaultValue="Direct Business Client"><option>Direct Business Client</option><option>Executive Outreach</option><option>Re-engagement</option></select></label><label>Tone<select defaultValue="Professional & Consultative"><option>Professional & Consultative</option><option>Executive & Concise</option><option>Friendly</option></select></label></div>
+    <label className="subject">Subject<input value={subject} onChange={e=>setSubject(e.target.value)}/></label>
+    <textarea value={message} onChange={e=>setMessage(e.target.value)}/>
+    <div className="outreach-actions"><button className="ai-button" onClick={()=>notify("AI personalisation is unavailable until an AI provider is connected.")}><Sparkles size={13}/>Personalise with AI</button><button className="secondary" onClick={()=>notify("Template library opened from the Engage module.")}><FileText size={13}/>Save Template</button><button className="send-button" onClick={saveOutreach}><Send size={13}/>Save Outreach Draft</button></div>
+    <div className="demo-note">DEMONSTRATION MODE · Drafts are saved locally; email delivery is not connected.</div>
+   </div>}
+   {tab==="Follow-ups"&&<div className="tab-content">{followups.length?followups.map(f=><div className="follow-row" key={f.id}><div><b>{f.title}</b><p>{contactName(store,f.contactId)} · {f.due||"No due date"}</p></div><small>{f.status}</small>{f.status!=="Completed"&&<button className="table-action" onClick={()=>completeFollowup(f.id)}>Complete</button>}</div>):<div className="empty">No follow-ups are linked to this company yet.</div>}</div>}
+   {tab==="Tasks"&&<div className="tab-content">{tasks.length?tasks.slice(0,5).map(t=><div className="follow-row" key={t.id}><div><b>{t.title}</b><p>{t.due||"No due date"} · {t.priority||"Normal"}</p></div><button className="table-action" onClick={()=>completeTask(t.id)}>Complete</button></div>):<div className="empty">No open tasks are linked to this company.</div>}</div>}
+   {tab==="History"&&<div className="tab-content">{history.length?history.map((h,i)=><div className="history-item" key={h.id||i}><History/><div><b>{h.type}</b><p>{h.detail||h.subject||h.outcome}</p><small>{h.date}</small></div></div>):<div className="empty">No engagement history recorded for this company.</div>}</div>}
+  </div>
+  <div className="panel actions">
+   <div className="actions-head"><div><CalendarDays/><h2>Follow-up & Next Actions</h2></div><button onClick={()=>setTaskModal(true)}><Plus size={13}/>Add Task</button></div>
+   <div className="task-list">{tasks.length?tasks.slice(0,5).map(t=><label className="task-line" key={t.id}><input type="checkbox" checked={!!t.done} onChange={()=>completeTask(t.id)}/><span>{t.title}</span><small className={t.due&&t.due<=new Date().toISOString().slice(0,10)?"due":""}>{t.due||"No date"}</small></label>):<div className="empty">No outstanding next actions for this company.</div>}</div>
+   {taskModal&&<Modal title={`Add task · ${company.name}`} onClose={()=>setTaskModal(false)}><form className="modal-form" onSubmit={addTask}><label>Task description<input name="title" required placeholder="e.g. Follow up with decision-maker"/></label><label>Contact<select name="contact"><option value="">Unassigned</option>{contacts.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label><label>Due date<input name="due" type="date" defaultValue={new Date().toISOString().slice(0,10)}/></label><label>Priority<select name="priority"><option>High</option><option selected>Medium</option><option>Low</option></select></label><button className="primary" type="submit">Create Task</button></form></Modal>}
+  </div>
+ </div>;
+}
+
 function Discovery({store,updateStore,notify,selectedCompany,setSelectedCompany,selected}){
  const [query,setQuery]=useState("");
  const [industry,setIndustry]=useState("All");
@@ -346,6 +405,7 @@ function Discovery({store,updateStore,notify,selectedCompany,setSelectedCompany,
     <div className="decision-makers"><div className="section-title"><h3>Decision-Makers</h3></div>{cprospects.map(p=><div className="person" key={p.id}><div className="avatar small">{p.initials}</div><div className="person-name"><b>{p.name}</b><span>{p.title}</span></div><button onClick={()=>notify(`Email prepared for ${p.name}`)}><Mail size={15}/></button><em>{p.authority}</em></div>)}</div>
 
     </div>
+    <EngageStudio store={store} updateStore={updateStore} notify={notify} company={company}/>
    </section>
   </>;
 }
